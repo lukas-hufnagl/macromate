@@ -10,6 +10,18 @@ import json
 from app.models.subscription import Subscription
 
 
+WEBHOOK_SECRET = "test-webhook-secret"
+
+
+def post_webhook(client, body, secret=WEBHOOK_SECRET):
+    """Sendet einen Webhook mit gültiger Lemon-Squeezy-Signatur."""
+    raw = body.encode() if isinstance(body, str) else body
+    headers = {"Content-Type": "application/json"}
+    if secret is not None:
+        headers["X-Signature"] = hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
+    return client.post("/api/subscriptions/webhook", content=raw, headers=headers)
+
+
 class TestSubscriptionStatus:
     """Testet den Abo-Status-Endpoint."""
 
@@ -127,11 +139,7 @@ class TestSubscriptionWebhook:
         payload = self._build_webhook_payload(
             "subscription_created", user.id
         )
-        res = client.post(
-            "/api/subscriptions/webhook",
-            content=json.dumps(payload),
-            headers={"Content-Type": "application/json"},
-        )
+        res = post_webhook(client, json.dumps(payload))
         assert res.status_code == 200
         assert res.json()["status"] == "ok"
 
@@ -166,11 +174,7 @@ class TestSubscriptionWebhook:
             status="cancelled",
             cancelled_at="2024-01-15T00:00:00Z",
         )
-        res = client.post(
-            "/api/subscriptions/webhook",
-            content=json.dumps(payload),
-            headers={"Content-Type": "application/json"},
-        )
+        res = post_webhook(client, json.dumps(payload))
         assert res.status_code == 200
 
         db.refresh(sub)
@@ -199,11 +203,7 @@ class TestSubscriptionWebhook:
             sub_id="ls-sub-expire",
             status="expired",
         )
-        res = client.post(
-            "/api/subscriptions/webhook",
-            content=json.dumps(payload),
-            headers={"Content-Type": "application/json"},
-        )
+        res = post_webhook(client, json.dumps(payload))
         assert res.status_code == 200
 
         db.refresh(user)
@@ -220,22 +220,43 @@ class TestSubscriptionWebhook:
                 "attributes": {"status": "active"},
             },
         }
-        res = client.post(
-            "/api/subscriptions/webhook",
-            content=json.dumps(payload),
-            headers={"Content-Type": "application/json"},
-        )
+        res = post_webhook(client, json.dumps(payload))
         assert res.status_code == 200
         assert res.json()["detail"] == "no user_id"
 
     def test_webhook_invalid_json(self, client):
         """Ungültiges JSON im Body → 400."""
-        res = client.post(
-            "/api/subscriptions/webhook",
-            content="not json",
-            headers={"Content-Type": "application/json"},
-        )
+        res = post_webhook(client, "not json")
         assert res.status_code == 400
+
+    def test_webhook_unsigned_rejected(self, client, auth_headers, db):
+        """Webhook ohne Signatur → 400, kein Abo wird angelegt."""
+        from app.models.user import User
+        user = db.query(User).filter(User.username == "testuser").first()
+        payload = self._build_webhook_payload("subscription_created", user.id)
+        res = post_webhook(client, json.dumps(payload), secret=None)
+        assert res.status_code == 400
+        assert db.query(Subscription).filter(Subscription.user_id == user.id).first() is None
+
+    def test_webhook_wrong_signature_rejected(self, client, auth_headers, db):
+        """Webhook mit falscher Signatur → 400."""
+        from app.models.user import User
+        user = db.query(User).filter(User.username == "testuser").first()
+        payload = self._build_webhook_payload("subscription_created", user.id)
+        res = post_webhook(client, json.dumps(payload), secret="falsches-secret")
+        assert res.status_code == 400
+        assert db.query(Subscription).filter(Subscription.user_id == user.id).first() is None
+
+    def test_webhook_without_configured_secret_rejected(self, client, auth_headers, db, monkeypatch):
+        """Ist kein Webhook-Secret gesetzt, wird jeder Webhook abgelehnt (503)."""
+        from app.config import settings
+        from app.models.user import User
+        monkeypatch.setattr(settings, "LEMONSQUEEZY_WEBHOOK_SECRET", "")
+        user = db.query(User).filter(User.username == "testuser").first()
+        payload = self._build_webhook_payload("subscription_created", user.id)
+        res = post_webhook(client, json.dumps(payload), secret=None)
+        assert res.status_code == 503
+        assert db.query(Subscription).filter(Subscription.user_id == user.id).first() is None
 
     def test_webhook_subscription_updated(self, client, auth_headers, db):
         """Webhook subscription_updated aktualisiert Plan."""
@@ -257,11 +278,7 @@ class TestSubscriptionWebhook:
             sub_id="ls-sub-update",
             status="active",
         )
-        res = client.post(
-            "/api/subscriptions/webhook",
-            content=json.dumps(payload),
-            headers={"Content-Type": "application/json"},
-        )
+        res = post_webhook(client, json.dumps(payload))
         assert res.status_code == 200
         db.refresh(sub)
         assert sub.status == "active"

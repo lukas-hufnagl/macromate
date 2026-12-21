@@ -105,6 +105,47 @@ class TestMealPlanGeneration:
         }, headers=auth_headers)
         assert res.status_code == 200
 
+    def test_builtin_plan_saves_only_used_recipes(self, client, auth_headers):
+        """Ohne eigene Rezepte landen nur die tatsächlich geplanten Gerichte in 'Meine Rezepte'."""
+        res = client.post("/api/mealplans/generate", json={
+            "date": _D1,
+            "goals": {"calories": 2000, "protein": 150, "fat": 65, "carbs": 250},
+        }, headers=auth_headers)
+        assert res.status_code == 200
+        used = {e["recipe"]["id"] for e in res.json()["entries"]}
+
+        mine = client.get("/api/recipes/", headers=auth_headers).json()
+        assert {r["id"] for r in mine} == used
+        assert all(rid > 0 for rid in used)
+
+    def test_week_of_plans_has_variety_without_duplicates(self, client, auth_headers):
+        """Mehrere Tage planen: Abwechslung, aber jedes eingebaute Rezept nur einmal gespeichert."""
+        dishes = set()
+        for offset in range(1, 8):
+            d = (date.today() + timedelta(days=offset)).isoformat()
+            res = client.post("/api/mealplans/generate", json={
+                "date": d,
+                "goals": {"calories": 2000, "protein": 150, "fat": 65, "carbs": 250},
+            }, headers=auth_headers)
+            assert res.status_code == 200
+            dishes |= {e["recipe"]["name"] for e in res.json()["entries"]}
+
+        names = [r["name"] for r in client.get("/api/recipes/", headers=auth_headers).json()]
+        assert len(names) == len(set(names))
+        assert len(dishes) > 4  # nicht jeden Tag dieselben vier Gerichte
+
+    def test_own_recipes_stay_in_pool(self, client, auth_headers):
+        """Eigene Rezepte werden weiterhin verwendet und nicht dupliziert."""
+        self._setup_recipes(client, auth_headers)
+        res = client.post("/api/mealplans/generate", json={
+            "date": _D1,
+            "goals": {"calories": 2000, "protein": 150, "fat": 65, "carbs": 250},
+        }, headers=auth_headers)
+        assert res.status_code == 200
+        mine = client.get("/api/recipes/", headers=auth_headers).json()
+        assert {"Müsli mit Obst", "Hähnchen Bowl", "Lachs mit Gemüse", "Proteinriegel"} <= {r["name"] for r in mine}
+        assert len(mine) <= 4 + len(res.json()["entries"])
+
     def test_generate_unauthorized(self, client):
         res = client.post("/api/mealplans/generate", json={
             "date": _D1,
@@ -232,6 +273,34 @@ class TestShoppingList:
         )
         assert res.status_code == 200
         assert len(res.json()["items"]) > 0
+
+    def test_recipe_list_after_builtin_plan(self, client, auth_headers):
+        """Nach einem Plan aus builtin-Rezepten muss die Rezeptliste weiter laden (vorher 500)."""
+        res = client.post("/api/mealplans/generate", json={
+            "date": _D1,
+            "goals": {"calories": 2000, "protein": 150, "fat": 65, "carbs": 250},
+        }, headers=auth_headers)
+        assert res.status_code == 200
+
+        res = client.get("/api/recipes/", headers=auth_headers)
+        assert res.status_code == 200
+        types = {r["meal_type"] for r in res.json()}
+        assert types <= {"frühstück", "hauptgericht", "snack", "dessert"}
+
+    def test_legacy_meal_type_is_normalized(self, client, auth_headers, db):
+        """Alte Datensätze mit meal_type 'abendessen' werden als Hauptgericht ausgeliefert."""
+        from app.models.recipe import Recipe
+        res = client.post("/api/recipes/", json={
+            "name": "Alt", "category": "vegan", "meal_type": "hauptgericht",
+            "calories": 500, "protein": 20, "fat": 10, "carbs": 60, "servings": 1,
+        }, headers=auth_headers)
+        rid = res.json()["id"]
+        db.query(Recipe).filter(Recipe.id == rid).update({"meal_type": "abendessen"})
+        db.commit()
+
+        res = client.get("/api/recipes/", headers=auth_headers)
+        assert res.status_code == 200
+        assert res.json()[0]["meal_type"] == "hauptgericht"
 
     def test_shopping_list_empty(self, client, auth_headers):
         """Einkaufsliste ohne Pläne ist leer."""

@@ -19,6 +19,7 @@ TEST_DATABASE_URL = os.getenv(
 os.environ["APP_ENV"] = "test"
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ["SECRET_KEY"] = "test-secret-key-do-not-use-in-production"
+os.environ["LEMONSQUEEZY_WEBHOOK_SECRET"] = "test-webhook-secret"
 
 from app.database import Base, get_db  # noqa: E402
 from app.main import app  # noqa: E402

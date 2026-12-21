@@ -29,6 +29,7 @@ class IngredientResponse(IngredientBase):
 
 VALID_CATEGORIES = ["vegan", "vegetarisch", "fleisch", "fisch"]
 VALID_MEAL_TYPES = ["frühstück", "hauptgericht", "snack", "dessert"]
+LEGACY_MEAL_TYPES = {"mittagessen": "hauptgericht", "abendessen": "hauptgericht"}
 
 
 class RecipeBase(BaseModel):
@@ -56,6 +57,8 @@ class RecipeBase(BaseModel):
     @classmethod
     def validate_meal_type(cls, v: str) -> str:
         v = v.lower().strip()
+        # Ältere Datensätze nutzen Slot-Namen als Typ – beides sind Hauptgerichte
+        v = LEGACY_MEAL_TYPES.get(v, v)
         if v not in VALID_MEAL_TYPES:
             raise ValueError(f"Mahlzeittyp muss einer von {VALID_MEAL_TYPES} sein")
         return v

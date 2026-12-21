@@ -13,7 +13,7 @@ services:
       POSTGRES_PASSWORD: macromate
       POSTGRES_DB: macromate_dev
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"  # nur lokal erreichbar, nicht im WLAN
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -44,7 +44,7 @@ services:
       LEMONSQUEEZY_VARIANT_MAP: ${LEMONSQUEEZY_VARIANT_MAP:-}
       CORS_ORIGINS: '["http://localhost", "http://localhost:5173", "http://localhost:5174", "${FRONTEND_URL:-http://localhost}"]'
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"  # nur lokal erreichbar, nicht im WLAN
 
   # ── Frontend (Nginx + Vite Build) ──
   frontend:

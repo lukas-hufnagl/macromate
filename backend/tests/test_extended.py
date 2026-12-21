@@ -168,3 +168,54 @@ class TestRecipeFilters:
         assert data["name"] == "Updated"
         assert len(data["ingredients"]) == 2
         assert data["ingredients"][0]["name"] == "Neu1"
+
+
+class TestPasswordRulesAndAccountDeletion:
+    """Passwortregeln beim Wechsel und Konto löschen (DSGVO)."""
+
+    def test_change_password_requires_same_rules_as_register(self, client, auth_headers):
+        """Neues Passwort ohne Großbuchstabe/Zahl → 400 (wie bei Registrierung)."""
+        res = client.post("/api/auth/change-password", json={
+            "old_password": "TestPass123",
+            "new_password": "nurkleinbuchstaben",
+        }, headers=auth_headers)
+        assert res.status_code == 400
+
+    def test_register_rejects_invalid_email(self, client):
+        res = client.post("/api/auth/register", json={
+            "username": "mailtest", "email": "keine-mail", "password": "TestPass123",
+        })
+        assert res.status_code == 422
+
+    def test_delete_account_wrong_password(self, client, auth_headers):
+        res = client.request("DELETE", "/api/auth/me", json={"password": "Falsch123"}, headers=auth_headers)
+        assert res.status_code == 400
+        assert client.get("/api/auth/me", headers=auth_headers).status_code == 200
+
+    def test_delete_account_removes_user_and_data(self, client, auth_headers, db):
+        from app.models.recipe import Recipe
+        from app.models.mealplan import MealPlan
+        from app.models.user import User
+
+        # Daten anlegen: Haushalt, Plan (kopiert builtin-Rezepte), Favorit
+        client.post("/api/households", json={"name": "Testfamilie"}, headers=auth_headers)
+        from datetime import date, timedelta
+        d = (date.today() + timedelta(days=1)).isoformat()
+        client.post("/api/mealplans/generate", json={
+            "date": d, "goals": {"calories": 2000, "protein": 150, "fat": 65, "carbs": 250},
+        }, headers=auth_headers)
+        recipe_id = db.query(Recipe).first().id
+        client.post(f"/api/favorites/{recipe_id}", headers=auth_headers)
+        user_id = db.query(User).filter(User.username == "testuser").first().id
+
+        res = client.request("DELETE", "/api/auth/me", json={"password": "TestPass123"}, headers=auth_headers)
+        assert res.status_code == 204
+
+        db.expire_all()
+        assert db.get(User, user_id) is None
+        assert db.query(Recipe).filter(Recipe.user_id == user_id).count() == 0
+        assert db.query(MealPlan).filter(MealPlan.user_id == user_id).count() == 0
+        # Token ist danach wertlos
+        assert client.get("/api/auth/me", headers=auth_headers).status_code in (401, 404)
+        # Login geht nicht mehr
+        assert client.post("/api/auth/login", json={"username": "testuser", "password": "TestPass123"}).status_code == 401

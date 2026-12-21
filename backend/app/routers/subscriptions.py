@@ -30,7 +30,7 @@ PLAN_FEATURES = {
         "Tägliche Meal Plans",
         "Einkaufslisten-Export",
         "Nährwert-Tracking",
-        "4 Sprachen",
+        "Deutsch & Englisch",
     ],
     "pro": [
         "Unbegrenzte Rezepte",
@@ -149,21 +149,22 @@ async def lemon_squeezy_webhook(request: Request, db: Session = Depends(get_db))
     Events: subscription_created, subscription_updated, subscription_cancelled, subscription_expired, subscription_paused, subscription_resumed
     """
     # ── Signature Verification ──
-    webhook_secret = getattr(settings, "LEMONSQUEEZY_WEBHOOK_SECRET", "")
-    if webhook_secret:
-        signature = request.headers.get("X-Signature", "")
-        body = await request.body()
-        expected = hmac.new(
-            webhook_secret.encode(),
-            body,
-            hashlib.sha256,
-        ).hexdigest()
+    # Ohne Secret wird jeder Webhook abgelehnt – sonst könnte sich jeder mit
+    # einem einfachen POST selbst ein Abo freischalten.
+    webhook_secret = settings.LEMONSQUEEZY_WEBHOOK_SECRET
+    if not webhook_secret:
+        logger.error("Webhook abgelehnt: LEMONSQUEEZY_WEBHOOK_SECRET ist nicht gesetzt.")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Webhook nicht konfiguriert",
+        )
 
-        if not hmac.compare_digest(signature, expected):
-            logger.warning("Webhook signature mismatch!")
-            raise HTTPException(status_code=400, detail="Invalid signature")
-    else:
-        body = await request.body()
+    body = await request.body()
+    signature = request.headers.get("X-Signature", "")
+    expected = hmac.new(webhook_secret.encode(), body, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(signature, expected):
+        logger.warning("Webhook signature mismatch!")
+        raise HTTPException(status_code=400, detail="Invalid signature")
 
     try:
         payload = json.loads(body)

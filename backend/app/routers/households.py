@@ -6,11 +6,12 @@ Security: expiring invite codes, max-member limits, creator-only management.
 
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.auth import get_current_user
+from app.limiter import limiter
 from app.models.user import User
 from app.models.household import Household, generate_invite_code
 from app.schemas.household import HouseholdCreate, HouseholdResponse, HouseholdJoin
@@ -58,7 +59,9 @@ def get_my_household(
 
 
 @router.post("/join", response_model=HouseholdResponse)
+@limiter.limit("10/minute")
 def join_household(
+    request: Request,
     data: HouseholdJoin,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),

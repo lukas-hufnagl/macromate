@@ -11,11 +11,15 @@ COPY backend/ .
 
 EXPOSE 8000
 
-# Production: gunicorn mit uvicorn workers
+# Production: gunicorn mit uvicorn workers.
+# --forwarded-allow-ips: X-Forwarded-For von nginx übernehmen, damit das
+# Rate-Limit pro echtem Client greift statt für alle gemeinsam (nginx-IP).
+# Sicher, weil das Backend in Produktion nur über nginx erreichbar ist.
 CMD ["gunicorn", "app.main:app", \
      "--worker-class", "uvicorn.workers.UvicornWorker", \
      "--workers", "4", \
      "--bind", "0.0.0.0:8000", \
+     "--forwarded-allow-ips", "*", \
      "--access-logfile", "-", \
      "--error-logfile", "-"]
 

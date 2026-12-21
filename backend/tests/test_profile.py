@@ -21,6 +21,15 @@ class TestProfileGet:
 
 
 class TestProfileUpdate:
+    @pytest.mark.parametrize("field,value", [
+        ("age", -5), ("age", 400),
+        ("height_cm", 20), ("height_cm", 900),
+        ("weight_kg", 0), ("weight_kg", 1000),
+    ])
+    def test_update_rejects_out_of_range(self, client, auth_headers, field, value):
+        res = client.put("/api/profile", json={field: value}, headers=auth_headers)
+        assert res.status_code == 422
+
     def test_update_partial(self, client, auth_headers):
         res = client.put("/api/profile", json={"gender": "male", "age": 25}, headers=auth_headers)
         assert res.status_code == 200

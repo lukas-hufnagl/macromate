@@ -44,6 +44,13 @@ class TestRegister:
         })
         assert res.status_code == 422
 
+    def test_register_too_long_username(self, client):
+        # Spalte ist String(50): ohne Prüfung käme ein 500er aus der Datenbank
+        res = client.post("/api/auth/register", json={
+            "username": "a" * 51, "email": "long@b.com", "password": "StrongPass1",
+        })
+        assert res.status_code == 422
+
 
 class TestLogin:
     def test_login_success(self, client):

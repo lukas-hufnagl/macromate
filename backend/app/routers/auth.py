@@ -10,7 +10,16 @@ from app.database import get_db
 from app.auth import hash_password, verify_password, create_access_token, get_current_user
 from app.limiter import limiter
 from app.models.user import User
-from app.schemas.user import UserCreate, UserLogin, UserResponse, TokenResponse
+from app.models.household import Household
+from app.schemas.user import (
+    AccountDelete,
+    PasswordChange,
+    check_password_strength,
+    TokenResponse,
+    UserCreate,
+    UserLogin,
+    UserResponse,
+)
 
 router = APIRouter(prefix="/api/auth", tags=["Auth"])
 
@@ -89,28 +98,59 @@ def get_me(current_user: User = Depends(get_current_user)):
 
 
 @router.post("/change-password")
+@limiter.limit("5/minute")
 def change_password(
-    data: dict,
+    request: Request,
+    data: PasswordChange,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Passwort ändern (altes + neues Passwort erforderlich)."""
-    old_password = data.get("old_password", "")
-    new_password = data.get("new_password", "")
-
-    if not verify_password(old_password, current_user.password_hash):
+    """Passwort ändern (altes + neues Passwort erforderlich, gleiche Regeln wie bei der Registrierung)."""
+    if not verify_password(data.old_password, current_user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Altes Passwort ist falsch",
         )
 
-    if len(new_password) < 8:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Neues Passwort muss mindestens 8 Zeichen lang sein",
-        )
+    try:
+        check_password_strength(data.new_password)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
-    current_user.password_hash = hash_password(new_password)
+    current_user.password_hash = hash_password(data.new_password)
     db.commit()
 
     return {"message": "Passwort erfolgreich geändert"}
+
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit("5/minute")
+def delete_account(
+    request: Request,
+    data: AccountDelete,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Eigenes Konto endgültig löschen (DSGVO Art. 17).
+    Löscht Rezepte, Pläne, Favoriten und Abo-Daten des Users.
+    Ein Haushalt ohne verbleibende Mitglieder wird mitgelöscht.
+    """
+    if not verify_password(data.password, current_user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Passwort ist falsch",
+        )
+
+    household_id = current_user.household_id
+    db.delete(current_user)
+    db.flush()
+
+    if household_id is not None:
+        remaining = db.query(User).filter(User.household_id == household_id).count()
+        if remaining == 0:
+            household = db.get(Household, household_id)
+            if household:
+                db.delete(household)
+
+    db.commit()

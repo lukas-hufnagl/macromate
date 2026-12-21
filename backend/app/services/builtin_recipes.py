@@ -7,6 +7,8 @@ and can be used alongside user recipes for plan generation.
 
 from __future__ import annotations
 
+import re
+
 BUILTIN_RECIPES: list[dict] = [
     # ── Frühstück ──
     {
@@ -431,7 +433,7 @@ BUILTIN_RECIPES: list[dict] = [
         "description": "Buntes Bowl mit Quinoa, Kichererbsen, Avocado und Tahini-Dressing.",
         "instructions": "1. Quinoa kochen und abkühlen lassen.\n2. Kichererbsen abtropfen und mit Gewürzen im Ofen rösten.\n3. Avocado schneiden, Gemüse anrichten und Tahini-Dressing drüber geben.",
         "category": "vegan",
-        "meal_type": "mittagessen",
+        "meal_type": "hauptgericht",
         "calories": 520,
         "protein": 18,
         "fat": 22,
@@ -451,7 +453,7 @@ BUILTIN_RECIPES: list[dict] = [
         "description": "Gebratener Lachs mit Süßkartoffel-Püree und gedünstetem Spinat.",
         "instructions": "1. Süßkartoffel weich kochen und pürieren.\n2. Lachs in der Pfanne scharf anbraten.\n3. Spinat kurz andünsten und zusammen servieren.",
         "category": "fisch",
-        "meal_type": "abendessen",
+        "meal_type": "hauptgericht",
         "calories": 510,
         "protein": 38,
         "fat": 20,
@@ -469,7 +471,7 @@ BUILTIN_RECIPES: list[dict] = [
         "description": "Würzige Hähnchen-Gyros-Streifen mit Reis, Tzatziki und frischem Salat.",
         "instructions": "1. Hähnchen in Streifen schneiden und mit Gyrosgewürz anbraten.\n2. Reis kochen.\n3. Mit Tzatziki, Salat und Tomaten anrichten.",
         "category": "fleisch",
-        "meal_type": "mittagessen",
+        "meal_type": "hauptgericht",
         "calories": 550,
         "protein": 42,
         "fat": 15,
@@ -488,7 +490,7 @@ BUILTIN_RECIPES: list[dict] = [
         "description": "Herzhafte rote Linsensuppe mit Kokosmilch und Kurkuma.",
         "instructions": "1. Zwiebel und Knoblauch anbraten.\n2. Linsen und Gemüsebrühe dazugeben.\n3. Kokosmilch und Gewürze hinzufügen, 20 Min kochen.",
         "category": "vegan",
-        "meal_type": "mittagessen",
+        "meal_type": "hauptgericht",
         "calories": 380,
         "protein": 20,
         "fat": 12,
@@ -507,7 +509,7 @@ BUILTIN_RECIPES: list[dict] = [
         "description": "Vollkorn-Wrap gefüllt mit Thunfisch, Mais und Frischkäse.",
         "instructions": "1. Thunfisch abtropfen und mit Frischkäse mischen.\n2. Mais und Salat hinzufügen.\n3. Wrap befüllen und einrollen.",
         "category": "fisch",
-        "meal_type": "mittagessen",
+        "meal_type": "hauptgericht",
         "calories": 410,
         "protein": 35,
         "fat": 14,
@@ -526,7 +528,7 @@ BUILTIN_RECIPES: list[dict] = [
         "description": "Saftiges Rindersteak mit buntem Ofengemüse und Kräuterbutter.",
         "instructions": "1. Gemüse in Stücke schneiden und mit Öl im Ofen rösten (200°C, 25 Min).\n2. Steak scharf in der Pfanne anbraten.\n3. Mit Kräuterbutter servieren.",
         "category": "fleisch",
-        "meal_type": "abendessen",
+        "meal_type": "hauptgericht",
         "calories": 580,
         "protein": 45,
         "fat": 30,
@@ -545,7 +547,7 @@ BUILTIN_RECIPES: list[dict] = [
         "description": "Knuspriger Tofu in süß-salziger Teriyaki-Sauce mit duftendem Jasminreis.",
         "instructions": "1. Tofu in Würfel schneiden und knusprig anbraten.\n2. Teriyaki-Sauce hinzufügen und karamellisieren lassen.\n3. Mit Jasminreis und Sesam servieren.",
         "category": "vegan",
-        "meal_type": "abendessen",
+        "meal_type": "hauptgericht",
         "calories": 450,
         "protein": 22,
         "fat": 14,
@@ -564,7 +566,7 @@ BUILTIN_RECIPES: list[dict] = [
         "description": "Dünner Flammkuchen mit Quark-Basis, Speck und Zwiebeln.",
         "instructions": "1. Teig dünn ausrollen und mit Schmand bestreichen.\n2. Zwiebeln und Speck darauf verteilen.\n3. Bei 220°C ca. 12 Minuten backen.",
         "category": "fleisch",
-        "meal_type": "abendessen",
+        "meal_type": "hauptgericht",
         "calories": 480,
         "protein": 28,
         "fat": 18,
@@ -582,7 +584,7 @@ BUILTIN_RECIPES: list[dict] = [
         "description": "Spaghetti mit Knoblauch-Garnelen in Weißwein-Tomaten-Sauce.",
         "instructions": "1. Spaghetti al dente kochen.\n2. Garnelen mit Knoblauch und Chiliflocken anbraten.\n3. Tomaten und einen Schuss Weißwein dazugeben, mit Pasta vermengen.",
         "category": "fisch",
-        "meal_type": "abendessen",
+        "meal_type": "hauptgericht",
         "calories": 520,
         "protein": 32,
         "fat": 14,
@@ -601,7 +603,7 @@ BUILTIN_RECIPES: list[dict] = [
         "description": "Mexikanisch inspirierte Bowl mit schwarzen Bohnen, Reis und Guacamole.",
         "instructions": "1. Reis kochen und mit Limettensaft verfeinern.\n2. Bohnen erwärmen und würzen.\n3. Mit Guacamole, Salsa und Mais anrichten.",
         "category": "vegan",
-        "meal_type": "mittagessen",
+        "meal_type": "hauptgericht",
         "calories": 480,
         "protein": 16,
         "fat": 15,
@@ -621,7 +623,7 @@ BUILTIN_RECIPES: list[dict] = [
         "description": "Leichter Salat mit gebratener Putenbrust, Feta und Honig-Senf-Dressing.",
         "instructions": "1. Putenbrust würzen und in der Pfanne braten.\n2. Salat waschen, Tomaten und Gurke schneiden.\n3. Feta darüber bröckeln und mit Dressing anmachen.",
         "category": "fleisch",
-        "meal_type": "mittagessen",
+        "meal_type": "hauptgericht",
         "calories": 380,
         "protein": 38,
         "fat": 18,
@@ -659,7 +661,7 @@ BUILTIN_RECIPES: list[dict] = [
         "description": "Würziges Chili con Carne mit Kidneybohnen und Mais.",
         "instructions": "1. Hackfleisch kräftig anbraten.\n2. Zwiebel, Knoblauch und Paprika dazugeben.\n3. Tomaten, Bohnen und Mais hinzufügen, 30 Min köcheln lassen.",
         "category": "fleisch",
-        "meal_type": "abendessen",
+        "meal_type": "hauptgericht",
         "calories": 560,
         "protein": 38,
         "fat": 22,
@@ -697,7 +699,7 @@ BUILTIN_RECIPES: list[dict] = [
         "description": "Schnelle Reisnudeln mit knackigem Gemüse und Erdnuss-Sauce.",
         "instructions": "1. Reisnudeln nach Packung kochen.\n2. Gemüse im Wok scharf anbraten.\n3. Erdnuss-Sauce und Nudeln dazugeben, vermengen.",
         "category": "vegan",
-        "meal_type": "abendessen",
+        "meal_type": "hauptgericht",
         "calories": 420,
         "protein": 14,
         "fat": 16,
@@ -716,7 +718,7 @@ BUILTIN_RECIPES: list[dict] = [
         "description": "Frischer Couscous-Salat mit getrockneten Tomaten, Oliven und Feta.",
         "instructions": "1. Couscous mit heißem Wasser aufquellen lassen.\n2. Tomaten, Oliven, Gurke und Feta klein schneiden.\n3. Alles vermengen und mit Olivenöl und Zitrone abschmecken.",
         "category": "vegetarisch",
-        "meal_type": "mittagessen",
+        "meal_type": "hauptgericht",
         "calories": 400,
         "protein": 14,
         "fat": 16,
@@ -754,7 +756,7 @@ BUILTIN_RECIPES: list[dict] = [
         "description": "Knusprige Fischstäbchen mit cremigem Kartoffelpüree und Erbsen.",
         "instructions": "1. Kartoffeln kochen und pürieren.\n2. Fischstäbchen im Ofen oder Pfanne zubereiten.\n3. Mit Erbsen servieren.",
         "category": "fisch",
-        "meal_type": "abendessen",
+        "meal_type": "hauptgericht",
         "calories": 480,
         "protein": 25,
         "fat": 18,
@@ -791,7 +793,7 @@ BUILTIN_RECIPES: list[dict] = [
         "description": "Cremiges veganes Curry mit Kichererbsen, Kokosmilch und Basmatireis.",
         "instructions": "1. Zwiebel und Knoblauch anbraten, Currypaste dazugeben.\n2. Kichererbsen und Kokosmilch hinzufügen.\n3. 15 Min köcheln lassen und mit Reis servieren.",
         "category": "vegan",
-        "meal_type": "abendessen",
+        "meal_type": "hauptgericht",
         "calories": 490,
         "protein": 18,
         "fat": 18,
@@ -810,7 +812,7 @@ BUILTIN_RECIPES: list[dict] = [
         "description": "Klassisches paniertes Schweineschnitzel mit Kartoffelsalat.",
         "instructions": "1. Schnitzel panieren (Mehl, Ei, Semmelbrösel).\n2. In Butterschmalz goldbraun braten.\n3. Kartoffelsalat vorbereiten und zusammen servieren.",
         "category": "fleisch",
-        "meal_type": "abendessen",
+        "meal_type": "hauptgericht",
         "calories": 620,
         "protein": 35,
         "fat": 28,
@@ -849,55 +851,68 @@ def get_builtin_recipes() -> list[dict]:
     return BUILTIN_RECIPES
 
 
+# Erlaubte Kategorien je Ernährungsform (keto/paleo filtern nicht nach Kategorie)
+DIET_ALLOWED_CATEGORIES = {
+    "vegan": {"vegan"},
+    "vegetarisch": {"vegan", "vegetarisch"},
+    "pescetarisch": {"vegan", "vegetarisch", "fisch"},
+}
+
+# Zutaten-Stichwörter je Allergie. Kurze Wörter (≤ 3 Zeichen) müssen als ganzes Wort
+# vorkommen – sonst würde "ei" auch "Reis" oder "Weizen" treffen.
+ALLERGEN_KEYWORDS = {
+    "gluten": ["mehl", "nudeln", "spaghetti", "brot", "toast", "wrap", "tortilla", "couscous", "bulgur", "seitan", "haferflocken", "müsli", "dinkelmehl", "vollkornnudeln", "vollkornbrot", "knäckebrot", "pancake", "semmelbrösel", "naan"],
+    "laktose": ["milch", "joghurt", "quark", "käse", "sahne", "mozzarella", "parmesan", "feta", "skyr", "whey"],
+    "nüsse": ["mandeln", "walnüsse", "cashews", "pesto", "nüsse", "mandelmilch", "mandelmehl"],
+    "erdnüsse": ["erdnüsse", "erdnussbutter"],
+    "soja": ["sojasoße", "tofu", "tempeh", "edamame", "sojamilch"],
+    "ei": ["ei", "eier", "eigelb", "eiweiß", "rührei", "spiegelei"],
+    "fisch": ["fisch", "lachs", "thunfisch", "kabeljau", "forelle", "hering", "pangasius"],
+    "schalentiere": ["garnelen", "krabben", "muscheln"],
+}
+
+
+def _has_allergen(ingredient_names: list[str], allergy: str) -> bool:
+    keywords = ALLERGEN_KEYWORDS.get(allergy, [])
+    for raw in ingredient_names:
+        name = raw.lower()
+        words = set(re.findall(r"[a-zäöüß]+", name))
+        for kw in keywords:
+            if (kw in words) if len(kw) <= 3 else (kw in name):
+                return True
+    return False
+
+
+def matches_preferences(
+    category: str,
+    ingredient_names: list[str],
+    diet_type: str | None = None,
+    allergies: list[str] | None = None,
+) -> bool:
+    """Passt ein Rezept zu Ernährungsform und Allergien? Gilt für eigene und eingebaute Rezepte."""
+    allowed = DIET_ALLOWED_CATEGORIES.get(diet_type or "")
+    if allowed and category not in allowed:
+        return False
+    for allergy in allergies or []:
+        if allergy == "fisch" and category == "fisch":
+            return False
+        if _has_allergen(ingredient_names, allergy):
+            return False
+    return True
+
+
 def get_builtin_recipes_for_generation(
     categories: list[str] | None = None,
     diet_type: str | None = None,
     allergies: list[str] | None = None,
 ) -> list[dict]:
-    """
-    Return built-in recipes filtered by user preferences.
-    Used for meal plan generation when user has no own recipes.
-    """
+    """Eingebaute Rezepte, gefiltert nach Kategorie, Ernährungsform und Allergien."""
     results = list(BUILTIN_RECIPES)
-
     if categories:
         results = [r for r in results if r["category"] in categories]
-
-    if diet_type and diet_type != "keine":
-        diet_map = {
-            "vegan": ["vegan"],
-            "vegetarisch": ["vegan", "vegetarisch"],
-            "pescetarisch": ["vegan", "vegetarisch", "fisch"],
-        }
-        allowed = diet_map.get(diet_type, None)
-        if allowed:
-            results = [r for r in results if r["category"] in allowed]
-
-    # Basic allergy filtering (by ingredient names)
-    if allergies:
-        allergen_ingredient_map = {
-            "gluten": ["mehl", "nudeln", "spaghetti", "brot", "toast", "wrap", "tortilla", "couscous", "bulgur", "seitan", "haferflocken", "müsli", "dinkelmehl", "vollkornnudeln", "vollkornbrot", "knäckebrot", "pancake"],
-            "laktose": ["milch", "joghurt", "quark", "käse", "sahne", "butter", "mozzarella", "parmesan", "feta", "skyr", "whey"],
-            "nüsse": ["mandeln", "walnüsse", "cashews", "erdnussbutter", "pesto", "nüsse", "mandelmilch", "mandelmehl"],
-            "erdnüsse": ["erdnüsse", "erdnussbutter"],
-            "soja": ["sojasoße", "tofu", "tempeh", "edamame", "sojamilch"],
-            "ei": ["ei", "eier", "eiweiß"],
-            "fisch": ["lachs", "thunfisch", "kabeljau", "forelle", "hering", "pangasius"],
-            "schalentiere": ["garnelen", "krabben", "muscheln"],
-        }
-
-        def contains_allergen(recipe: dict, allergy: str) -> bool:
-            bad_ingredients = allergen_ingredient_map.get(allergy, [])
-            if not bad_ingredients:
-                return False
-            for ing in recipe.get("ingredients", []):
-                ing_name = ing["name"].lower()
-                for bad in bad_ingredients:
-                    if bad in ing_name:
-                        return True
-            return False
-
-        for allergy in allergies:
-            results = [r for r in results if not contains_allergen(r, allergy)]
-
-    return results
+    return [
+        r for r in results
+        if matches_preferences(
+            r["category"], [i["name"] for i in r.get("ingredients", [])], diet_type, allergies
+        )
+    ]

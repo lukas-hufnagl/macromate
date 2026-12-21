@@ -4,6 +4,7 @@ Endpoints für Tagesplan-Generierung, Abruf, Sharing und Einkaufsliste.
 """
 
 import secrets
+from types import SimpleNamespace
 from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
@@ -22,7 +23,7 @@ from app.schemas.mealplan import (
     ShoppingListItem,
 )
 from app.services.mealplan_generator import generate_meal_plan
-from app.services.builtin_recipes import get_builtin_recipes_for_generation
+from app.services.builtin_recipes import get_builtin_recipes_for_generation, matches_preferences
 
 router = APIRouter(prefix="/api/mealplans", tags=["MealPlans"])
 
@@ -75,6 +76,31 @@ def _build_mealplan_response(meal_plan: MealPlan) -> MealPlanResponse:
     )
 
 
+# Felder, die der Generator von einem Rezept liest
+_GENERATOR_FIELDS = ("meal_type", "calories", "protein", "fat", "carbs", "servings")
+
+
+def _copy_builtin(br: dict, user_id: int) -> Recipe:
+    """Eingebautes Rezept als Rezept des Users anlegen (inkl. Zutaten für die Einkaufsliste)."""
+    return Recipe(
+        user_id=user_id,
+        name=br["name"],
+        description=br.get("description", ""),
+        instructions=br.get("instructions", ""),
+        category=br["category"],
+        meal_type=br["meal_type"],
+        calories=br["calories"],
+        protein=br["protein"],
+        fat=br["fat"],
+        carbs=br["carbs"],
+        servings=br["servings"],
+        ingredients=[
+            Ingredient(name=i["name"], quantity=i["quantity"], unit=i["unit"])
+            for i in br.get("ingredients", [])
+        ],
+    )
+
+
 @router.post("/generate", response_model=MealPlanResponse)
 def generate_plan(
     data: MealPlanGenerate,
@@ -83,64 +109,50 @@ def generate_plan(
 ):
     """
     Generiert einen Tagesplan basierend auf Kalorien- und Makronährstoffzielen.
-    - Holt alle Rezepte des Users (optional gefiltert nach Kategorie)
-    - Falls der User keine eigenen Rezepte hat, nutzt built-in Rezepte
+    - Pool aus eigenen Rezepten (optional nach Kategorie gefiltert) und eingebauten
+      Rezepten passend zu Ernährungsform und Allergien
+    - Eingebaute Rezepte werden erst gespeichert, wenn sie im Plan landen
     - Nutzt den MealPlan-Generator-Service für die optimale Kombination
     - Speichert den Plan in der DB
     """
-    # Rezepte des Users holen
-    query = db.query(Recipe).filter(Recipe.user_id == current_user.id)
-    if data.categories:
-        query = query.filter(Recipe.category.in_(data.categories))
-    user_recipes = query.all()
-
-    use_builtin = len(user_recipes) == 0
-
-    if use_builtin:
-        # Use built-in recipes — create temporary Recipe-like objects
-        user_allergies = current_user.allergies or []
-        user_diet = current_user.diet_type
-        builtin = get_builtin_recipes_for_generation(
-            categories=data.categories,
-            diet_type=user_diet,
-            allergies=user_allergies,
-        )
-        if not builtin:
-            raise HTTPException(status_code=400, detail="Keine passenden Rezepte für deine Ernährungspräferenzen gefunden.")
-
-        # Save builtin recipes to DB for this user (so MealPlanEntry can reference them)
-        recipes = []
-        for br in builtin:
-            recipe = Recipe(
-                user_id=current_user.id,
-                name=br["name"],
-                description=br.get("description", ""),
-                instructions=br.get("instructions", ""),
-                category=br["category"],
-                meal_type=br["meal_type"],
-                calories=br["calories"],
-                protein=br["protein"],
-                fat=br["fat"],
-                carbs=br["carbs"],
-                servings=br["servings"],
-                # Zutaten mitkopieren, sonst bleibt die Einkaufsliste leer
-                ingredients=[
-                    Ingredient(name=i["name"], quantity=i["quantity"], unit=i["unit"])
-                    for i in br.get("ingredients", [])
-                ],
-            )
-            db.add(recipe)
-            recipes.append(recipe)
-        db.flush()  # assign IDs
-    else:
-        recipes = user_recipes
-
-    if not recipes:
-        raise HTTPException(status_code=400, detail="Keine Rezepte vorhanden. Bitte erst Rezepte anlegen.")
-
     # No past meal plans
     if data.date < date.today():
         raise HTTPException(status_code=400, detail="Du kannst keine Essenspläne für die Vergangenheit erstellen.")
+
+    # Pool: eigene Rezepte + eingebaute Rezepte, die der User noch nicht hat.
+    # Eingebaute Rezepte werden nur gespeichert, wenn sie wirklich im Plan landen –
+    # sonst liefe "Meine Rezepte" mit allen ~40 eingebauten Rezepten voll.
+    query = db.query(Recipe).filter(Recipe.user_id == current_user.id)
+    if data.categories:
+        query = query.filter(Recipe.category.in_(data.categories))
+    # Ernährungsform und Allergien gelten auch für eigene Rezepte
+    diet = current_user.diet_type
+    allergies = current_user.allergies or []
+    user_recipes = [
+        r for r in query.all()
+        if matches_preferences(r.category, [i.name for i in r.ingredients], diet, allergies)
+    ]
+
+    owned_names = {
+        name for (name,) in db.query(Recipe.name).filter(Recipe.user_id == current_user.id)
+    }
+    builtin = [
+        br for br in get_builtin_recipes_for_generation(
+            categories=data.categories,
+            diet_type=diet,
+            allergies=allergies,
+        )
+        if br["name"] not in owned_names
+    ]
+    # Negative IDs markieren noch nicht gespeicherte eingebaute Rezepte
+    candidates = {
+        -(i + 1): SimpleNamespace(id=-(i + 1), data=br, **{k: br[k] for k in _GENERATOR_FIELDS})
+        for i, br in enumerate(builtin)
+    }
+    recipes = user_recipes + list(candidates.values())
+
+    if not recipes:
+        raise HTTPException(status_code=400, detail="Keine passenden Rezepte für deine Ernährungspräferenzen gefunden.")
 
     # Bestehenden Plan für das Datum löschen
     existing = (
@@ -154,6 +166,18 @@ def generate_plan(
 
     # MealPlan-Generator aufrufen
     selected = generate_meal_plan(recipes, data.goals)
+
+    # Gewählte eingebaute Rezepte jetzt einmalig für den User speichern
+    saved: dict[int, int] = {}
+    for item in selected:
+        temp_id = item["recipe_id"]
+        if temp_id < 0:
+            if temp_id not in saved:
+                recipe = _copy_builtin(candidates[temp_id].data, current_user.id)
+                db.add(recipe)
+                db.flush()
+                saved[temp_id] = recipe.id
+            item["recipe_id"] = saved[temp_id]
 
     # Plan in DB speichern
     meal_plan = MealPlan(

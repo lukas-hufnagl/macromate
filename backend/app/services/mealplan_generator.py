@@ -117,7 +117,8 @@ def generate_meal_plan(
 
     # Rezepte nach Mahlzeittyp gruppieren
     breakfast_recipes = [r for r in recipes if r.meal_type == "frühstück"]
-    main_recipes = [r for r in recipes if r.meal_type == "hauptgericht"]
+    # "mittagessen"/"abendessen" kommen aus älteren Datensätzen und zählen als Hauptgericht
+    main_recipes = [r for r in recipes if r.meal_type in ("hauptgericht", "mittagessen", "abendessen")]
     snack_recipes = [r for r in recipes if r.meal_type in ("snack", "dessert")]
 
     # Falls bestimmte Kategorien leer sind, Hauptgerichte als Fallback nutzen
