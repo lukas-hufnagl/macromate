@@ -80,6 +80,11 @@ export const authAPI = {
       new_password: newPassword,
     });
   },
+
+  /** Konto endgültig löschen (Passwort zur Bestätigung). */
+  deleteAccount: async (password: string): Promise<void> => {
+    await api.delete('/auth/me', { data: { password } });
+  },
 };
 
 // ── Recipes API ──

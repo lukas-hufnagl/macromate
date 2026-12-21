@@ -1,60 +1,82 @@
 /** @type {import('tailwindcss').Config} */
+
+// „Kräutergarten“ – MacroMate Designsystem
+// Ein Grün (Basilikum) trägt die App, Tomate markiert nur, was gerade dran ist.
+const basil = {
+  50: '#EEF4F0',
+  100: '#E1ECE4',
+  200: '#C9DCCF',
+  300: '#9FC0AB',
+  400: '#5E8C70',
+  500: '#2E6A4F',
+  600: '#1F4D3A',
+  700: '#183D2E',
+  800: '#122F23',
+  900: '#0C2018',
+  950: '#07140F',
+};
+
 export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
+  // Aktuell nur helles Design. Alte dark:-Klassen bleiben wirkungslos,
+  // weil die Klasse "dark" nie gesetzt wird.
   darkMode: 'class',
   theme: {
     extend: {
       colors: {
-        dark: {
-          50: '#f5f5f7',
-          100: '#e8e8ed',
-          200: '#d1d1db',
-          300: '#b0b0c0',
-          400: '#8888a0',
-          500: '#6b6b84',
-          600: '#55556c',
-          700: '#3d3d52',
-          800: '#282838',
-          850: '#1e1e2e',
-          900: '#141422',
-          950: '#0a0a14',
+        basil,
+        accent: basil, // alte Komponenten nutzen accent-* → automatisch Basilikum
+        tomato: {
+          50: '#FDF1EC',
+          100: '#FBE1D6',
+          400: '#EE7F5D',
+          500: '#E8613C',
+          600: '#C94F2B',
+          700: '#B4461F',
         },
-        accent: {
-          50: '#EFF6FF',
-          100: '#DBEAFE',
-          200: '#BFDBFE',
-          300: '#93C5FD',
-          400: '#60A5FA',
-          500: '#3B82F6',
-          600: '#2563EB',
-          700: '#1D4ED8',
-          800: '#1E40AF',
-          900: '#1E3A8A',
-          950: '#172554',
+        // Neutrale Töne mit leichtem Salbei-Stich (ersetzt Tailwind-Grau)
+        gray: {
+          50: '#F7F8F5',
+          100: '#F3F4F0',
+          200: '#E3E6DF',
+          300: '#CDD3CB',
+          400: '#6B766F',
+          500: '#5B665F',
+          600: '#4A544E',
+          700: '#353E39',
+          800: '#232B26',
+          900: '#16201B',
+          950: '#0D130F',
         },
-        fire: {
-          400: '#fb923c',
-          500: '#f97316',
-          600: '#ea580c',
+        ink: '#16201B',
+        sage: '#F3F4F0',
+        line: '#DDE1DA',
+        tile: {
+          sage: '#C9DCCF',
+          clay: '#F6D9CC',
+          butter: '#F3E3B5',
+          sky: '#D6E3EE',
+        },
+        'tile-ink': {
+          sage: '#1F4D3A',
+          clay: '#8A3A1D',
+          butter: '#6B5310',
+          sky: '#24496B',
         },
       },
       fontFamily: {
-        sans: ['Plus Jakarta Sans', 'system-ui', '-apple-system', 'sans-serif'],
+        sans: ['"Inter Variable"', 'Inter', 'system-ui', '-apple-system', 'sans-serif'],
+        display: ['"Bricolage Grotesque Variable"', '"Inter Variable"', 'system-ui', 'sans-serif'],
       },
-      backgroundImage: {
-        'gradient-radial': 'radial-gradient(var(--tw-gradient-stops))',
+      borderRadius: {
+        xl: '0.875rem',
+        '2xl': '1.25rem',
+        '3xl': '1.75rem',
       },
       animation: {
-        'fade-in': 'fadeIn 0.3s ease-out forwards',
-        'slide-up': 'slideUp 0.35s ease-out forwards',
-        'slide-in-right': 'slideInRight 0.3s ease-out forwards',
-        'slide-down': 'slideDown 0.25s ease-out forwards',
-        'scale-in': 'scaleIn 0.25s ease-out forwards',
-        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
-        'shimmer': 'shimmer 2s linear infinite',
-        'float': 'float 6s ease-in-out infinite',
-        'glow': 'glow 2s ease-in-out infinite alternate',
-        'number-tick': 'numberTick 0.4s ease-out',
+        'fade-in': 'fadeIn 0.2s ease-out',
+        'slide-up': 'slideUp 0.25s ease-out',
+        'sheet-up': 'sheetUp 0.25s ease-out',
       },
       keyframes: {
         fadeIn: {
@@ -62,41 +84,13 @@ export default {
           '100%': { opacity: '1' },
         },
         slideUp: {
-          '0%': { opacity: '0', transform: 'translateY(12px)' },
+          '0%': { opacity: '0', transform: 'translateY(8px)' },
           '100%': { opacity: '1', transform: 'translateY(0)' },
         },
-        slideDown: {
-          '0%': { opacity: '0', transform: 'translateY(-8px)' },
-          '100%': { opacity: '1', transform: 'translateY(0)' },
-        },
-        slideInRight: {
-          '0%': { opacity: '0', transform: 'translateX(16px)' },
-          '100%': { opacity: '1', transform: 'translateX(0)' },
-        },
-        scaleIn: {
-          '0%': { opacity: '0', transform: 'scale(0.96)' },
-          '100%': { opacity: '1', transform: 'scale(1)' },
-        },
-        shimmer: {
-          '0%': { backgroundPosition: '-200% 0' },
-          '100%': { backgroundPosition: '200% 0' },
-        },
-        float: {
-          '0%, 100%': { transform: 'translateY(0)' },
-          '50%': { transform: 'translateY(-8px)' },
-        },
-        glow: {
-          '0%': { boxShadow: '0 0 12px rgba(59, 130, 246, 0.1)' },
-          '100%': { boxShadow: '0 0 28px rgba(59, 130, 246, 0.15)' },
-        },
-        numberTick: {
-          '0%': { transform: 'translateY(-100%)', opacity: '0' },
+        sheetUp: {
+          '0%': { transform: 'translateY(24px)', opacity: '0' },
           '100%': { transform: 'translateY(0)', opacity: '1' },
         },
-      },
-      borderRadius: {
-        '2xl': '1rem',
-        '3xl': '1.5rem',
       },
     },
   },

@@ -141,7 +141,7 @@ export default function IngredientAutocomplete({
   }, [highlightIndex]);
 
   return (
-    <div ref={containerRef} className="relative flex-1">
+    <div ref={containerRef} className="relative flex-1 min-w-0">
       <div className="relative">
         <input
           ref={inputRef}

@@ -13,16 +13,20 @@ import { ConfirmProvider } from './components/ConfirmDialog';
 // Layout
 import Layout from './components/Layout';
 import ProtectedRoute from './components/ProtectedRoute';
-import OnboardingWizard from './components/OnboardingWizard';
+import OnboardingWizard, { goalsFromTDEE } from './components/OnboardingWizard';
+import { profileAPI } from './services/api';
+import { useGoalStore } from './stores/goalStore';
+
+const SKIP_KEY = 'macromate-onboarding-skipped';
 
 // Pages
 import LandingPage from './pages/LandingPage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
-import DashboardPage from './pages/DashboardPage';
+import TodayPage from './pages/TodayPage';
+import WeekPage from './pages/WeekPage';
+import ShoppingPage from './pages/ShoppingPage';
 import RecipesPage from './pages/RecipesPage';
-import MealPlannerPage from './pages/MealPlannerPage';
-import ShoppingListPage from './pages/ShoppingListPage';
 import ProfilePage from './pages/ProfilePage';
 import PricingPage from './pages/PricingPage';
 import SharedPlanPage from './pages/SharedPlanPage';
@@ -37,39 +41,51 @@ export default function App() {
     initTheme();
   }, []);
 
+  const setGoals = useGoalStore((s) => s.setGoals);
+
   useEffect(() => {
-    if (isAuthenticated && user && !user.onboarding_completed) {
-      setShowOnboarding(true);
+    if (!isAuthenticated || !user) {
+      setShowOnboarding(false);
+      return;
     }
-  }, [isAuthenticated, user]);
+    if (!user.onboarding_completed) {
+      setShowOnboarding(localStorage.getItem(SKIP_KEY) !== String(user.id));
+      return;
+    }
+    // Ziele kommen aus dem Profil, damit sie auf jedem Gerät stimmen
+    profileAPI
+      .getTDEE()
+      .then((r) => setGoals(goalsFromTDEE(r)))
+      .catch(() => undefined);
+  }, [isAuthenticated, user?.id, user?.onboarding_completed]);
 
   return (
     <BrowserRouter>
       <ConfirmProvider>
         {showOnboarding && (
-          <OnboardingWizard onComplete={() => setShowOnboarding(false)} />
+          <OnboardingWizard
+            onComplete={() => setShowOnboarding(false)}
+            onSkip={() => {
+              if (user) localStorage.setItem(SKIP_KEY, String(user.id));
+              setShowOnboarding(false);
+            }}
+          />
         )}
 
         {/* Toast Notifications */}
         <Toaster
-          position="top-right"
+          position="top-center"
           toastOptions={{
             duration: 3000,
             style: {
-              background: 'var(--toast-bg, #1e1e2e)',
-              color: 'var(--toast-color, #ececf1)',
-              border: '1px solid var(--toast-border, rgba(78, 78, 100, 0.3))',
-              borderRadius: '16px',
-              padding: '14px 20px',
+              background: '#16201B',
+              color: '#FFFFFF',
+              borderRadius: '14px',
+              padding: '12px 16px',
               fontSize: '14px',
-              backdropFilter: 'blur(20px)',
             },
-            success: {
-              iconTheme: { primary: '#3B82F6', secondary: '#fff' },
-            },
-            error: {
-              iconTheme: { primary: '#ef4444', secondary: '#fff' },
-            },
+            success: { iconTheme: { primary: '#9FC0AB', secondary: '#16201B' } },
+            error: { iconTheme: { primary: '#EE7F5D', secondary: '#16201B' } },
           }}
         />
 
@@ -77,17 +93,17 @@ export default function App() {
           {/* Landing Page — unauthenticated users */}
           <Route
             path="/"
-            element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <LandingPage />}
+            element={isAuthenticated ? <Navigate to="/today" replace /> : <LandingPage />}
           />
 
           {/* Public Routes */}
           <Route
             path="/login"
-            element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <LoginPage />}
+            element={isAuthenticated ? <Navigate to="/today" replace /> : <LoginPage />}
           />
           <Route
             path="/register"
-            element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <RegisterPage />}
+            element={isAuthenticated ? <Navigate to="/today" replace /> : <RegisterPage />}
           />
 
           {/* Shared Plan — public, no auth required */}
@@ -95,13 +111,18 @@ export default function App() {
 
           {/* Protected Routes */}
           <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
-            <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/today" element={<TodayPage />} />
+            <Route path="/week" element={<WeekPage />} />
+            <Route path="/shopping" element={<ShoppingPage />} />
             <Route path="/recipes" element={<RecipesPage />} />
-            <Route path="/meal-planner" element={<MealPlannerPage />} />
-            <Route path="/shopping-list" element={<ShoppingListPage />} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/pricing" element={<PricingPage />} />
           </Route>
+
+          {/* Alte Adressen weiterleiten */}
+          <Route path="/dashboard" element={<Navigate to="/today" replace />} />
+          <Route path="/meal-planner" element={<Navigate to="/week" replace />} />
+          <Route path="/shopping-list" element={<Navigate to="/shopping" replace />} />
 
           {/* Catch-All */}
           <Route path="*" element={<Navigate to="/" replace />} />

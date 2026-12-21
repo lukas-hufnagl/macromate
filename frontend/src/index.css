@@ -2,256 +2,190 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ── Base Styles ── */
+/* ── MacroMate „Kräutergarten“ ──
+   Ruhige Flächen, ein Grün für Aktionen, Tomate nur für „jetzt“.
+   Keine Verläufe, kein Glas, keine Schatten-Effekte. */
+
 @layer base {
   * {
-    @apply border-gray-200 dark:border-dark-800;
+    @apply border-gray-200;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
   }
 
   body {
-    @apply bg-gray-50 dark:bg-dark-950 text-gray-900 dark:text-dark-100 min-h-screen transition-colors duration-150;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
+    @apply bg-sage text-ink font-sans min-h-screen antialiased;
   }
 
   :root {
-    --toast-bg: #ffffff;
-    --toast-color: #1f2937;
-    --toast-border: rgba(229, 231, 235, 0.5);
-  }
-  .dark {
-    --toast-bg: #1e1e2e;
-    --toast-color: #e8e8ed;
-    --toast-border: rgba(61, 61, 82, 0.4);
+    color-scheme: light;
   }
 
-  ::-webkit-scrollbar { width: 5px; height: 5px; }
-  ::-webkit-scrollbar-track { @apply bg-transparent; }
-  ::-webkit-scrollbar-thumb { @apply bg-gray-300 dark:bg-dark-700 rounded-full; }
-  ::-webkit-scrollbar-thumb:hover { @apply bg-gray-400 dark:bg-dark-600; }
-
-  html { scroll-behavior: smooth; }
-
-  /* Safe area padding for mobile */
-  .safe-area-pb { padding-bottom: env(safe-area-inset-bottom, 0px); }
-  .safe-area-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
+  h1, h2, h3 {
+    @apply text-ink;
+  }
 
   *:focus-visible {
-    @apply outline-none ring-2 ring-accent-500/30 ring-offset-2 ring-offset-white dark:ring-offset-dark-950;
+    @apply outline-none ring-2 ring-basil-600/40 ring-offset-2 ring-offset-sage;
   }
 
   ::selection {
-    @apply bg-accent-500/20 text-accent-900 dark:text-accent-100;
+    @apply bg-basil-200 text-ink;
+  }
+
+  .safe-area-pb,
+  .safe-area-bottom {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }
 
 @layer components {
-  /* ── Card System ── */
+  /* ── Typografie ── */
+  .display {
+    @apply font-display font-bold tracking-tight;
+  }
+  .page-title {
+    @apply font-display text-[34px] leading-[1.1] font-bold tracking-tight text-ink;
+  }
+  .page-subtitle {
+    @apply text-sm text-gray-500 mt-1;
+  }
+  .eyebrow {
+    @apply text-sm text-gray-500;
+  }
+  .section-title {
+    @apply text-[13px] font-semibold text-gray-500 uppercase tracking-[0.04em] mb-2;
+  }
+
+  /* ── Flächen ── */
   .card {
-    @apply bg-white dark:bg-dark-900
-           border border-gray-100 dark:border-dark-800
-           rounded-2xl shadow-sm
-           transition-all duration-200;
+    @apply bg-white border border-gray-200 rounded-2xl;
   }
-
   .card-hover {
-    @apply card
-           hover:border-gray-200 dark:hover:border-dark-700
-           hover:shadow-md hover:shadow-gray-200/50 dark:hover:shadow-dark-950/50
-           hover:-translate-y-0.5;
+    @apply card transition-colors duration-150 hover:border-gray-300;
   }
-
+  /* alte Namen – bewusst ohne Glas-Effekt */
   .glass-card {
-    @apply bg-white/80 dark:bg-dark-900/80 backdrop-blur-sm
-           border border-gray-100/80 dark:border-dark-800/60
-           rounded-2xl shadow-sm
-           transition-all duration-200;
+    @apply card;
   }
   .glass-card-hover {
-    @apply bg-white/80 dark:bg-dark-900/80 backdrop-blur-sm
-           border border-gray-100/80 dark:border-dark-800/60
-           rounded-2xl shadow-sm
-           transition-all duration-200
-           hover:border-gray-200 dark:hover:border-dark-700
-           hover:shadow-md hover:shadow-gray-200/50 dark:hover:shadow-dark-950/50
-           hover:-translate-y-0.5;
+    @apply card-hover;
   }
 
   /* ── Buttons ── */
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 px-5 py-2.5
-           bg-accent-600 hover:bg-accent-500
-           text-white font-semibold rounded-xl
-           transition-all duration-200
-           shadow-sm shadow-accent-600/20 hover:shadow-lg hover:shadow-accent-500/25
-           active:scale-[0.96] active:shadow-sm
-           disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:shadow-sm;
+    @apply inline-flex items-center justify-center gap-2 min-h-[48px] px-5
+           bg-basil-600 hover:bg-basil-700 text-white text-[15px] font-semibold
+           rounded-xl transition-colors duration-150
+           disabled:opacity-50 disabled:cursor-not-allowed;
   }
-
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 px-5 py-2.5
-           bg-gray-100 dark:bg-dark-800 border border-gray-200 dark:border-dark-700
-           text-gray-700 dark:text-dark-200
-           font-medium rounded-xl
-           transition-all duration-150
-           hover:bg-gray-200/80 dark:hover:bg-dark-700 hover:border-gray-300 dark:hover:border-dark-600
-           active:scale-[0.97];
+    @apply inline-flex items-center justify-center gap-2 min-h-[48px] px-5
+           bg-white border border-line text-ink text-[15px] font-medium
+           rounded-xl transition-colors duration-150
+           hover:border-gray-300 hover:bg-gray-50
+           disabled:opacity-50 disabled:cursor-not-allowed;
   }
-
   .btn-danger {
-    @apply inline-flex items-center justify-center gap-2 px-5 py-2.5
-           bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20
-           text-red-600 dark:text-red-400
-           font-medium rounded-xl
-           transition-all duration-150
-           hover:bg-red-100 dark:hover:bg-red-500/15 hover:border-red-300 dark:hover:border-red-500/30
-           active:scale-[0.97];
+    @apply inline-flex items-center justify-center gap-2 min-h-[48px] px-5
+           bg-white border border-tomato-100 text-tomato-700 text-[15px] font-medium
+           rounded-xl transition-colors duration-150
+           hover:bg-tomato-50
+           disabled:opacity-50 disabled:cursor-not-allowed;
   }
-
   .btn-ghost {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-2
-           text-gray-500 dark:text-dark-400 font-medium rounded-xl
-           transition-all duration-150
-           hover:text-gray-900 dark:hover:text-white
-           hover:bg-gray-100 dark:hover:bg-dark-800;
+    @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-4
+           text-gray-600 font-medium rounded-xl
+           transition-colors duration-150
+           hover:text-ink hover:bg-gray-200/60;
+  }
+  .btn-dashed {
+    @apply inline-flex items-center justify-center gap-2 min-h-[48px] px-5
+           border border-dashed border-basil-600 text-basil-600 text-[15px] font-semibold
+           rounded-xl transition-colors duration-150 hover:bg-basil-50
+           disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+  .icon-btn {
+    @apply inline-flex items-center justify-center w-11 h-11 rounded-full
+           bg-white border border-line text-ink
+           transition-colors duration-150 hover:bg-gray-50
+           disabled:opacity-40 disabled:cursor-not-allowed;
   }
 
-  /* ── Inputs ── */
+  /* ── Chips & Segmente ── */
+  .chip {
+    @apply inline-flex items-center gap-1.5 h-10 px-4 rounded-full
+           bg-white border border-line text-sm font-medium text-ink
+           transition-colors duration-150 hover:bg-gray-50;
+  }
+  .chip-active {
+    @apply chip bg-basil-600 border-basil-600 text-white hover:bg-basil-700;
+  }
+  .segmented {
+    @apply grid gap-1 p-1 bg-gray-200/70 rounded-xl;
+  }
+  .segment {
+    @apply h-10 rounded-[10px] text-sm font-medium text-ink transition-colors;
+  }
+  .segment-active {
+    @apply segment bg-white font-semibold shadow-[0_1px_2px_rgba(22,32,27,0.08)];
+  }
+
+  /* ── Eingaben ── */
   .input {
-    @apply w-full px-4 py-2.5
-           bg-white dark:bg-dark-850
-           border border-gray-200 dark:border-dark-700
-           rounded-xl text-gray-900 dark:text-dark-100
-           placeholder-gray-400 dark:placeholder-dark-500
-           transition-all duration-150 text-sm
-           focus:outline-none focus:border-accent-500 focus:ring-2
-           focus:ring-accent-500/15;
+    @apply w-full min-h-[48px] px-4 bg-white border border-line rounded-xl
+           text-[15px] text-ink placeholder-gray-400
+           transition-colors duration-150
+           focus:outline-none focus:border-basil-600 focus:ring-2 focus:ring-basil-600/15;
   }
-
+  textarea.input {
+    @apply py-3;
+  }
   .input-label {
-    @apply block text-xs font-semibold text-gray-500 dark:text-dark-400 mb-1.5 uppercase tracking-wider;
+    @apply block text-[13px] font-semibold text-gray-600 mb-1.5;
   }
-
   .select {
-    @apply w-full px-4 py-2.5
-           bg-white dark:bg-dark-850
-           border border-gray-200 dark:border-dark-700
-           rounded-xl text-gray-900 dark:text-dark-100
-           appearance-none cursor-pointer text-sm
-           transition-all duration-150
-           focus:outline-none focus:border-accent-500 focus:ring-2
-           focus:ring-accent-500/15;
+    @apply input appearance-none cursor-pointer;
   }
 
-  /* ── Badge System ── */
+  /* ── Badges ── */
   .badge {
-    @apply inline-flex items-center px-2.5 py-0.5 rounded-lg text-[11px] font-bold uppercase tracking-wide;
+    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold;
   }
-
   .badge-vegan {
-    @apply badge bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400;
+    @apply badge bg-tile-sage text-tile-ink-sage;
   }
   .badge-vegetarisch {
-    @apply badge bg-lime-50 dark:bg-lime-500/10 text-lime-600 dark:text-lime-400;
+    @apply badge bg-tile-butter text-tile-ink-butter;
   }
   .badge-fleisch {
-    @apply badge bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400;
+    @apply badge bg-tile-clay text-tile-ink-clay;
   }
   .badge-fisch {
-    @apply badge bg-sky-50 dark:bg-sky-500/10 text-sky-600 dark:text-sky-400;
+    @apply badge bg-tile-sky text-tile-ink-sky;
   }
 
   .macro-pill {
-    @apply flex flex-col items-center gap-1 px-2 sm:px-4 py-2 sm:py-3
-           bg-gray-50 dark:bg-dark-850 rounded-xl
-           border border-gray-100 dark:border-dark-800
-           transition-colors duration-150;
+    @apply flex flex-col items-center gap-1 px-3 py-2.5 bg-gray-100 rounded-xl;
   }
 
   .skeleton {
-    @apply bg-gradient-to-r from-gray-200 via-gray-100 to-gray-200
-           dark:from-dark-800 dark:via-dark-700 dark:to-dark-800
-           bg-[length:200%_100%] animate-shimmer rounded-xl;
+    @apply bg-gray-200/80 rounded-xl animate-pulse;
   }
 
-  .page-title {
-    @apply text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white tracking-tight;
+  /* ── Listen ── */
+  .list-row {
+    @apply flex items-center gap-3.5 min-h-[60px] border-b border-gray-200 text-left w-full;
   }
-
-  .page-subtitle {
-    @apply text-sm text-gray-500 dark:text-dark-400 mt-1;
-  }
-
-  .section-title {
-    @apply text-xs font-semibold text-gray-400 dark:text-dark-500 uppercase tracking-wider mb-3;
-  }
-}
-
-/* ── Driver.js Tour Theme ── */
-.driver-popover.macromate-tour-popover {
-  background: white;
-  border-radius: 16px;
-  padding: 20px 24px;
-  box-shadow: 0 20px 40px -12px rgba(0, 0, 0, 0.2);
-  border: 1px solid rgba(229, 231, 235, 0.5);
-  max-width: 380px;
-}
-
-.dark .driver-popover.macromate-tour-popover {
-  background: #1c1c2a;
-  border-color: rgba(61, 61, 82, 0.4);
-  color: #e8e8ed;
-}
-
-.driver-popover .driver-popover-title {
-  font-size: 18px;
-  font-weight: 700;
-  line-height: 1.4;
-}
-
-.dark .driver-popover .driver-popover-title {
-  color: #ffffff;
-}
-
-.driver-popover .driver-popover-description {
-  font-size: 14px;
-  line-height: 1.6;
-  color: #6b7280;
-  margin-top: 8px;
-}
-
-.dark .driver-popover .driver-popover-description {
-  color: #8888a0;
-}
-
-.driver-popover .driver-popover-progress-text {
-  font-size: 12px;
-  color: #8888a0;
-}
-
-.driver-popover .driver-popover-prev-btn {
-  background: transparent;
-  border: 1px solid #e5e7eb;
-  color: #6b7280;
-  border-radius: 10px;
-  padding: 8px 16px;
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.dark .driver-popover .driver-popover-prev-btn {
-  border-color: rgba(61, 61, 82, 0.5);
-  color: #8888a0;
-}
-
-.driver-popover .driver-popover-next-btn,
-.driver-popover .driver-popover-close-btn-text {
-  background: #2563EB;
-  color: white;
-  border: none;
-  border-radius: 10px;
-  padding: 8px 16px;
-  font-size: 13px;
-  font-weight: 600;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
 }

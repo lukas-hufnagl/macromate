@@ -1,805 +1,588 @@
 /**
- * MacroMate – ProfilePage
- * Structured profile: Personal data, Household, Settings, Security.
+ * MacroMate – Profil
+ * Eine ruhige Liste statt Tabs: Ziel, Essen, Haushalt, App, Konto.
+ * Jede Änderung öffnet ein Sheet, damit die Seite selbst übersichtlich bleibt.
  */
-import { useEffect, useState } from 'react';
-import {
-  Settings,
-  Globe,
-  Moon,
-  Sun,
-  Monitor,
-  Shield,
-  Lock,
-  Eye,
-  EyeOff,
-  Zap,
-  BookOpen,
-  Calendar,
-  Target,
-  TrendingUp,
-  Users,
-  Copy,
-  LogOut,
-  Plus,
-  UserPlus,
-  RefreshCw,
-  UserMinus,
-  Clock,
-  AlertTriangle,
-  Edit3,
-  Activity,
-  AlertCircle,
-  Leaf,
-} from 'lucide-react';
-import { useAuthStore } from '../stores/authStore';
-import { useThemeStore } from '../stores/themeStore';
-import { useI18nStore } from '../stores/i18nStore';
-import { LOCALE_OPTIONS } from '../i18n/translations';
-import { useRecipeStore } from '../stores/recipeStore';
-import { useMealPlanStore } from '../stores/mealPlanStore';
-import { useGoalStore } from '../stores/goalStore';
-import { authAPI, householdAPI, profileAPI } from '../services/api';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ChevronRight, Copy, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import clsx from 'clsx';
-import { PremiumBanner } from '../components/PremiumBanner';
-import type { Household, ProfileData, TDEEResult } from '../types';
+import { useAuthStore } from '../stores/authStore';
+import { useI18nStore } from '../stores/i18nStore';
+import { useGoalStore } from '../stores/goalStore';
+import { LOCALE_OPTIONS } from '../i18n/translations';
+import { authAPI, householdAPI, profileAPI } from '../services/api';
+import { useConfirm } from '../components/ConfirmDialog';
+import Sheet from '../components/Sheet';
+import Avatar from '../components/Avatar';
+import { PasswordInput } from '../components/AuthShell';
+import { AboutFields, DayFields, bodyValid, toPayload, type BodyData } from '../components/BodyDataFields';
+import { goalsFromTDEE } from '../components/OnboardingWizard';
+import { errorMessage, fmt } from '../lib/format';
+import { localeTag } from '../lib/dates';
 import { ALLERGY_OPTIONS, DIET_OPTIONS } from '../types';
+import type { Household, ProfileData, TDEEResult } from '../types';
 
-type ThemeMode = 'light' | 'dark' | 'system';
-type ProfileTab = 'overview' | 'household' | 'settings';
-
-const ACTIVITY_LABELS: Record<string, string> = {
-  sedentary: 'Wenig aktiv',
-  light: 'Leicht aktiv',
-  moderate: 'Moderat aktiv',
-  active: 'Sehr aktiv',
-  very_active: 'Extrem aktiv',
-};
-const GOAL_LABELS: Record<string, string> = { lose: 'Abnehmen', maintain: 'Halten', gain: 'Aufbauen' };
-const GENDER_LABELS: Record<string, string> = { male: 'Männlich', female: 'Weiblich', other: 'Divers' };
+type SheetId = null | 'body' | 'food' | 'create' | 'join' | 'password' | 'delete';
 
 export default function ProfilePage() {
-  const user = useAuthStore((s) => s.user);
-  const { mode, setMode } = useThemeStore();
+  const navigate = useNavigate();
+  const { user, logout, checkAuth } = useAuthStore();
   const { locale, setLocale, t } = useI18nStore();
-  const { recipes, fetchRecipes } = useRecipeStore();
-  const { mealPlans, fetchPlans } = useMealPlanStore();
-  const { goals } = useGoalStore();
+  const setGoals = useGoalStore((s) => s.setGoals);
+  const { confirm } = useConfirm();
 
-  const [tab, setTab] = useState<ProfileTab>('overview');
-  const [showPassword, setShowPassword] = useState(false);
-  const [oldPassword, setOldPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [changingPassword, setChangingPassword] = useState(false);
-
-  // Profile
   const [profile, setProfile] = useState<ProfileData | null>(null);
   const [tdee, setTdee] = useState<TDEEResult | null>(null);
-
-  // Household
   const [household, setHousehold] = useState<Household | null>(null);
-  const [householdName, setHouseholdName] = useState('');
-  const [inviteCode, setInviteCode] = useState('');
-  const [showHouseholdCreate, setShowHouseholdCreate] = useState(false);
-  const [showHouseholdJoin, setShowHouseholdJoin] = useState(false);
+  const [sheet, setSheet] = useState<SheetId>(null);
+  const [busy, setBusy] = useState(false);
 
-  // Allergies & diet
-  const [editingAllergies, setEditingAllergies] = useState(false);
-  const [tempAllergies, setTempAllergies] = useState<string[]>([]);
-  const [tempDietType, setTempDietType] = useState<string>('');
+  // Formularzustände der Sheets
+  const [body, setBody] = useState<BodyData>({ gender: null, age: '', height_cm: '', weight_kg: '', activity_level: null, goal: null });
+  const [diet, setDiet] = useState('keine');
+  const [allergies, setAllergies] = useState<string[]>([]);
+  const [hhName, setHhName] = useState('');
+  const [code, setCode] = useState('');
+  const [pw, setPw] = useState({ old: '', new: '', show: false });
+  const [deletePw, setDeletePw] = useState('');
 
   useEffect(() => {
-    fetchRecipes();
-    fetchPlans();
     loadProfile();
-    loadHousehold();
+    householdAPI
+      .getMine()
+      .then(setHousehold)
+      .catch(() => setHousehold(null));
   }, []);
 
   const loadProfile = async () => {
     try {
       const p = await profileAPI.get();
       setProfile(p);
-      if (p.onboarding_completed) {
-        const t = await profileAPI.getTDEE();
-        setTdee(t);
-      }
-    } catch { /* not completed */ }
-  };
-
-  const loadHousehold = async () => {
-    try {
-      const h = await householdAPI.getMine();
-      setHousehold(h);
-    } catch { /* no household */ }
-  };
-
-  const handleCreateHousehold = async () => {
-    if (!householdName.trim()) return;
-    try {
-      const h = await householdAPI.create(householdName.trim());
-      setHousehold(h);
-      setHouseholdName('');
-      setShowHouseholdCreate(false);
-      toast.success('Haushalt erstellt!');
-    } catch (err: any) {
-      toast.error(err.response?.data?.detail || 'Fehler beim Erstellen');
+      if (p.onboarding_completed) setTdee(await profileAPI.getTDEE());
+    } catch {
+      /* Profil noch leer */
     }
   };
 
-  const handleJoinHousehold = async () => {
-    if (!inviteCode.trim()) return;
+  const close = () => {
+    setSheet(null);
+    setBusy(false);
+  };
+
+  // Hilfsfunktion: Aktion ausführen, Ladezustand und Fehler einheitlich behandeln
+  const run = async (fn: () => Promise<void>, fallback = t('general.error')) => {
+    setBusy(true);
     try {
-      const h = await householdAPI.join(inviteCode.trim());
-      setHousehold(h);
-      setInviteCode('');
-      setShowHouseholdJoin(false);
-      toast.success('Haushalt beigetreten!');
-    } catch (err: any) {
-      toast.error(err.response?.data?.detail || 'Ungültiger oder abgelaufener Code');
+      await fn();
+    } catch (err) {
+      toast.error(errorMessage(err, fallback));
+      setBusy(false);
     }
   };
 
-  const handleLeaveHousehold = async () => {
+  // ── Ziel ──
+  const openBody = () => {
+    setBody({
+      gender: profile?.gender ?? null,
+      age: profile?.age ?? '',
+      height_cm: profile?.height_cm ?? '',
+      weight_kg: profile?.weight_kg ?? '',
+      activity_level: profile?.activity_level ?? null,
+      goal: profile?.goal ?? null,
+    });
+    setSheet('body');
+  };
+  const saveBody = () =>
+    run(async () => {
+      const p = await profileAPI.update(toPayload(body));
+      const r = await profileAPI.getTDEE();
+      setProfile(p);
+      setTdee(r);
+      setGoals(goalsFromTDEE(r));
+      if (!user?.onboarding_completed) await checkAuth();
+      toast.success(t('profile.goalSaved'));
+      close();
+    });
+
+  // ── Essen ──
+  const openFood = () => {
+    setDiet(profile?.diet_type || 'keine');
+    setAllergies(profile?.allergies ?? []);
+    setSheet('food');
+  };
+  const saveFood = () =>
+    run(async () => {
+      const p = await profileAPI.update({ diet_type: diet, allergies });
+      setProfile(p);
+      toast.success(t('profile.foodSaved'));
+      close();
+    });
+
+  // ── Haushalt ──
+  const createHousehold = () =>
+    run(async () => {
+      setHousehold(await householdAPI.create(hhName.trim()));
+      setHhName('');
+      toast.success(t('profile.householdCreated'));
+      close();
+    });
+  const joinHousehold = () =>
+    run(async () => {
+      setHousehold(await householdAPI.join(code.trim()));
+      setCode('');
+      toast.success(t('profile.householdJoined'));
+      close();
+    });
+  const leaveHousehold = async () => {
+    const ok = await confirm({ title: t('profile.leave'), message: t('profile.leaveText'), confirmText: t('profile.leave') });
+    if (!ok) return;
     try {
       await householdAPI.leave();
       setHousehold(null);
-      toast.success('Haushalt verlassen');
-    } catch { toast.error('Fehler'); }
-  };
-
-  const handleRegenerateCode = async () => {
-    try {
-      const h = await householdAPI.regenerateCode();
-      setHousehold(h);
-      toast.success('Neuer Einladungscode generiert!');
-    } catch (err: any) {
-      toast.error(err.response?.data?.detail || 'Fehler');
+      toast.success(t('profile.householdLeft'));
+    } catch (err) {
+      toast.error(errorMessage(err, t('general.error')));
     }
   };
-
-  const handleRemoveMember = async (userId: number, username: string) => {
+  const removeMember = async (id: number, name: string) => {
+    const ok = await confirm({
+      title: fmt(t('profile.removeMember'), { name }),
+      message: fmt(t('profile.removeMemberText'), { name }),
+      confirmText: t('week.delete'),
+    });
+    if (!ok) return;
     try {
-      await householdAPI.removeMember(userId);
-      await loadHousehold();
-      toast.success(`${username} entfernt`);
-    } catch (err: any) {
-      toast.error(err.response?.data?.detail || 'Fehler');
+      await householdAPI.removeMember(id);
+      setHousehold(await householdAPI.getMine());
+    } catch (err) {
+      toast.error(errorMessage(err, t('general.error')));
     }
   };
-
-  const handleChangePassword = async () => {
-    if (!oldPassword || !newPassword) return;
-    if (newPassword.length < 8) {
-      toast.error('Passwort muss mindestens 8 Zeichen lang sein');
-      return;
-    }
-    setChangingPassword(true);
+  const renewCode = async () => {
     try {
-      await authAPI.changePassword(oldPassword, newPassword);
-      toast.success(t('general.success'));
-      setOldPassword('');
-      setNewPassword('');
+      setHousehold(await householdAPI.regenerateCode());
+      toast.success(t('profile.codeRenewed'));
+    } catch (err) {
+      toast.error(errorMessage(err, t('general.error')));
+    }
+  };
+  const copyCode = async (c: string) => {
+    try {
+      await navigator.clipboard.writeText(c);
+      toast.success(t('general.copied'));
     } catch {
-      toast.error(t('general.error'));
-    } finally {
-      setChangingPassword(false);
+      /* Zwischenablage nicht verfügbar */
     }
   };
 
-  const startEditingAllergies = () => {
-    setTempAllergies(profile?.allergies || []);
-    setTempDietType(profile?.diet_type || '');
-    setEditingAllergies(true);
+  // ── Konto ──
+  const changePassword = () =>
+    run(async () => {
+      await authAPI.changePassword(pw.old, pw.new);
+      setPw({ old: '', new: '', show: false });
+      toast.success(t('profile.passwordChanged'));
+      close();
+    });
+  const deleteAccount = () =>
+    run(async () => {
+      await authAPI.deleteAccount(deletePw);
+      localStorage.removeItem('macromate_goals');
+      logout();
+      toast.success(t('profile.deleted'));
+      navigate('/', { replace: true });
+    });
+  const signOut = () => {
+    logout();
+    navigate('/', { replace: true });
   };
 
-  const toggleAllergy = (allergy: string) => {
-    setTempAllergies((prev) =>
-      prev.includes(allergy) ? prev.filter((a) => a !== allergy) : [...prev, allergy]
-    );
-  };
+  const isAdmin = household && household.created_by === user?.id;
+  const inviteExpired = !!household?.invite_expires_at && new Date(household.invite_expires_at) < new Date();
+  const dietLabel = profile?.diet_type && profile.diet_type !== 'keine' ? t(`diet.${profile.diet_type}`) : t('diet.keine');
+  const allergyLabel = profile?.allergies?.length ? profile.allergies.map((a) => t(`allergy.${a}`)).join(', ') : t('profile.none');
 
-  const saveAllergies = async () => {
-    try {
-      await profileAPI.update({
-        allergies: tempAllergies,
-        diet_type: tempDietType || null,
-      });
-      setProfile((prev) => prev ? { ...prev, allergies: tempAllergies, diet_type: tempDietType || null } : prev);
-      setEditingAllergies(false);
-      toast.success('Gespeichert!');
-    } catch {
-      toast.error('Fehler beim Speichern');
-    }
-  };
-
-  const themes: { value: ThemeMode; label: string; icon: typeof Sun; desc: string }[] = [
-    { value: 'dark', label: t('profile.themeDark'), icon: Moon, desc: 'Augen schonen' },
-    { value: 'light', label: t('profile.themeLight'), icon: Sun, desc: 'Hell & klar' },
-    { value: 'system', label: t('profile.themeSystem'), icon: Monitor, desc: 'Automatisch' },
-  ];
-
-  const memberDays = user?.created_at
-    ? Math.floor((Date.now() - new Date(user.created_at).getTime()) / 86400000)
-    : 0;
-
-  const isCreator = household && household.created_by === user?.id;
-  const inviteExpired = household?.invite_expires_at && new Date(household.invite_expires_at) < new Date();
-
-  const TABS: { id: ProfileTab; label: string; icon: typeof Users }[] = [
-    { id: 'overview', label: 'Übersicht', icon: Target },
-    { id: 'household', label: 'Haushalt', icon: Users },
-    { id: 'settings', label: 'Einstellungen', icon: Settings },
-  ];
+  const bodySummary =
+    profile?.onboarding_completed &&
+    [
+      t(`body.gender.${profile.gender}`),
+      fmt(t('profile.yearsShort'), { n: profile.age ?? 0 }),
+      `${profile.height_cm} cm`,
+      `${profile.weight_kg} kg`,
+    ].join(' · ');
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      {/* ── Hero Header ── */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-accent-600 via-accent-500 to-accent-400 p-6 sm:p-8">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full blur-3xl -translate-y-1/3 translate-x-1/4" />
-        <div className="absolute bottom-0 left-0 w-48 h-48 bg-black/10 rounded-full blur-3xl translate-y-1/3 -translate-x-1/4" />
-        <div className="relative flex flex-col sm:flex-row items-center gap-5">
-          <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-white/20 backdrop-blur-sm border-2 border-white/30 flex items-center justify-center shadow-2xl shadow-black/20">
-            <span className="text-4xl sm:text-5xl font-bold text-white">
-              {user?.username?.charAt(0).toUpperCase() || '?'}
-            </span>
-          </div>
-          <div className="text-center sm:text-left">
-            <h1 className="text-2xl sm:text-3xl font-bold text-white">{user?.username}</h1>
-            <p className="text-white/70 text-sm sm:text-base">{user?.email}</p>
-            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mt-2">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-sm text-white/90 text-xs font-medium">
-                <Zap size={12} />
-                {memberDays === 0 ? 'Heute beigetreten' : `${memberDays} Tage dabei`}
-              </span>
-              {household && (
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-sm text-white/90 text-xs font-medium">
-                  <Users size={12} />
-                  {household.name}
-                </span>
-              )}
-            </div>
-          </div>
+    <div className="animate-fade-in space-y-8">
+      {/* ── Kopf ── */}
+      <header className="flex items-center gap-4">
+        <Avatar name={user?.username} size={56} />
+        <div className="min-w-0 flex-1">
+          <h1 className="font-display text-[26px] leading-tight font-semibold truncate">{user?.username}</h1>
+          <p className="text-sm text-gray-500 truncate">{user?.email}</p>
         </div>
-      </div>
+        <button className="btn-secondary h-11 px-4 text-sm shrink-0" onClick={signOut}>
+          {t('profile.logout')}
+        </button>
+      </header>
 
-      {/* ── Tab Navigation ── */}
-      <div className="flex rounded-xl border border-gray-200 dark:border-dark-700/30 overflow-hidden">
-        {TABS.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            onClick={() => setTab(id)}
-            className={clsx(
-              'flex-1 flex items-center justify-center gap-1.5 sm:gap-2 px-2 sm:px-4 py-2.5 text-xs sm:text-sm font-medium transition-all',
-              tab === id
-                ? 'bg-accent-500/15 text-accent-600 dark:text-accent-400'
-                : 'text-gray-500 dark:text-dark-400 hover:bg-gray-50 dark:hover:bg-dark-800/50'
-            )}
-          >
-            <Icon size={16} />
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {/* ══════════════════════════════════════════════════════════════ */}
-      {/* ── TAB: Overview ── */}
-      {/* ══════════════════════════════════════════════════════════════ */}
-      {tab === 'overview' && (
-        <div className="space-y-6">
-          {/* Quick Stats */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <StatCard icon={<BookOpen size={18} />} label="Rezepte" value={recipes.length} color="text-accent-400" bg="bg-accent-500/10" />
-            <StatCard icon={<Calendar size={18} />} label="Tagespläne" value={mealPlans.length} color="text-blue-400" bg="bg-blue-500/10" />
-            <StatCard icon={<Target size={18} />} label="Kalorien-Ziel" value={`${goals.calories}`} color="text-fire-400" bg="bg-fire-400/10" />
-            <StatCard icon={<TrendingUp size={18} />} label="Protein-Ziel" value={`${goals.protein}g`} color="text-purple-400" bg="bg-purple-500/10" />
-          </div>
-
-          <PremiumBanner />
-
-          {/* Allergies & Diet Preferences */}
-          <div className="glass-card p-5 sm:p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-gray-900 dark:text-white">
-                <AlertCircle size={20} className="text-amber-400" />
-                <h2 className="text-lg font-bold">Allergien & Ernährung</h2>
-              </div>
-              {!editingAllergies && (
-                <button onClick={startEditingAllergies} className="text-xs text-accent-400 hover:underline flex items-center gap-1">
-                  <Edit3 size={12} /> Bearbeiten
-                </button>
-              )}
-            </div>
-
-            {editingAllergies ? (
-              <div className="space-y-4">
-                {/* Diet Type */}
-                <div>
-                  <label className="input-label">Ernährungsform</label>
-                  <div className="flex flex-wrap gap-2">
-                    {DIET_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.value}
-                        onClick={() => setTempDietType(opt.value)}
-                        className={clsx(
-                          'px-3 py-2 sm:py-1.5 rounded-xl text-sm font-medium transition-all border min-h-[44px] sm:min-h-0',
-                          tempDietType === opt.value
-                            ? 'bg-accent-500/20 border-accent-500/40 text-accent-600 dark:text-accent-400'
-                            : 'bg-gray-100 dark:bg-dark-800/50 border-gray-200 dark:border-dark-700/30 text-gray-500 dark:text-dark-400 hover:border-gray-300 dark:hover:border-dark-600'
-                        )}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Allergies */}
-                <div>
-                  <label className="input-label">Unverträglichkeiten & Allergien</label>
-                  <div className="flex flex-wrap gap-2">
-                    {ALLERGY_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.value}
-                        onClick={() => toggleAllergy(opt.value)}
-                        className={clsx(
-                          'px-3 py-2 sm:py-1.5 rounded-xl text-sm font-medium transition-all border min-h-[44px] sm:min-h-0',
-                          tempAllergies.includes(opt.value)
-                            ? 'bg-amber-500/20 border-amber-500/40 text-amber-600 dark:text-amber-400'
-                            : 'bg-gray-100 dark:bg-dark-800/50 border-gray-200 dark:border-dark-700/30 text-gray-500 dark:text-dark-400 hover:border-gray-300 dark:hover:border-dark-600'
-                        )}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex gap-2">
-                  <button onClick={saveAllergies} className="btn-primary">Speichern</button>
-                  <button onClick={() => setEditingAllergies(false)} className="btn-secondary">Abbrechen</button>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <div className="flex items-center gap-3">
-                  <Leaf size={14} className="text-accent-400" />
-                  <span className="text-sm text-gray-500 dark:text-dark-400">Ernährungsform:</span>
-                  <span className="text-sm font-medium text-gray-900 dark:text-white">
-                    {profile?.diet_type
-                      ? DIET_OPTIONS.find((d) => d.value === profile.diet_type)?.label || 'Keine Einschränkung'
-                      : 'Keine Einschränkung'}
-                  </span>
-                </div>
-                <div className="flex items-start gap-3">
-                  <AlertCircle size={14} className="text-amber-400 mt-0.5" />
-                  <div>
-                    <span className="text-sm text-gray-500 dark:text-dark-400">Allergien:</span>
-                    {profile?.allergies && profile.allergies.length > 0 ? (
-                      <div className="flex flex-wrap gap-1.5 mt-1">
-                        {profile.allergies.map((a) => (
-                          <span key={a} className="px-2 py-0.5 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 text-xs font-medium">
-                            {ALLERGY_OPTIONS.find((o) => o.value === a)?.label || a}
-                          </span>
-                        ))}
-                      </div>
-                    ) : (
-                      <span className="text-sm font-medium text-gray-900 dark:text-white ml-2">Keine</span>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Personal Body Data */}
-          {profile?.onboarding_completed && tdee ? (
-            <div className="glass-card p-5 sm:p-6 space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-gray-900 dark:text-white">
-                  <Activity size={20} className="text-accent-400" />
-                  <h2 className="text-lg font-bold">Deine Körperdaten</h2>
-                </div>
-                <button onClick={() => setTab('settings')} className="text-xs text-accent-400 hover:underline flex items-center gap-1">
-                  <Edit3 size={12} /> Bearbeiten
-                </button>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                <DataPill label="Geschlecht" value={GENDER_LABELS[profile.gender || ''] || '–'} />
-                <DataPill label="Alter" value={profile.age ? `${profile.age} J.` : '–'} />
-                <DataPill label="Größe" value={profile.height_cm ? `${profile.height_cm} cm` : '–'} />
-                <DataPill label="Gewicht" value={profile.weight_kg ? `${profile.weight_kg} kg` : '–'} />
-                <DataPill label="Aktivität" value={ACTIVITY_LABELS[profile.activity_level || ''] || '–'} />
-                <DataPill label="Ziel" value={GOAL_LABELS[profile.goal || ''] || '–'} />
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-gray-100 dark:border-dark-800/30">
-                <MacroPill label="Grundumsatz" value={`${Math.round(tdee.bmr)} kcal`} color="text-gray-500" />
-                <MacroPill label="Tagesbedarf" value={`${tdee.target_calories} kcal`} color="text-fire-400" />
-                <MacroPill label="Protein" value={`${tdee.protein_g}g`} color="text-blue-400" />
-                <MacroPill label="Kohlenhydrate" value={`${tdee.carbs_g}g`} color="text-purple-400" />
-              </div>
-            </div>
-          ) : (
-            <div className="glass-card p-6 text-center">
-              <Activity size={32} className="mx-auto mb-3 text-gray-300 dark:text-dark-600" />
-              <p className="text-sm text-gray-500 dark:text-dark-400">
-                Schließe das Onboarding ab, um deinen persönlichen Ernährungsplan zu sehen.
-              </p>
-            </div>
-          )}
-
-          {/* Account Info */}
-          <div className="glass-card p-5 sm:p-6">
-            <div className="flex items-center gap-2 text-gray-900 dark:text-white mb-4">
-              <Shield size={20} className="text-accent-400" />
-              <h2 className="text-lg font-bold">{t('profile.account')}</h2>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <InfoRow label={t('auth.username')} value={user?.username || '—'} />
-              <InfoRow label={t('auth.email')} value={user?.email || '—'} />
-              <InfoRow label={t('profile.memberSince')} value={user?.created_at ? new Date(user.created_at).toLocaleDateString(locale) : '—'} />
-              <InfoRow label={t('profile.recipesCreated')} value={String(recipes.length)} accent />
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ══════════════════════════════════════════════════════════════ */}
-      {/* ── TAB: Household ── */}
-      {/* ══════════════════════════════════════════════════════════════ */}
-      {tab === 'household' && (
-        <div className="space-y-6">
-          {household ? (
+      {/* ── Ziel ── */}
+      <Section title={t('profile.goalTitle')}>
+        <div className="card p-5">
+          {tdee ? (
             <>
-              {/* Household Info Card */}
-              <div className="glass-card p-5 sm:p-6 space-y-5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-gray-900 dark:text-white">
-                    <Users size={20} className="text-accent-400" />
-                    <h2 className="text-lg font-bold">{household.name}</h2>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs text-gray-400 dark:text-dark-500">
-                      {household.members.length}/{household.max_members} Mitglieder
-                    </span>
-                    <button
-                      onClick={handleLeaveHousehold}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs text-red-400 hover:bg-red-500/10 transition-colors"
-                    >
-                      <LogOut size={14} /> Verlassen
-                    </button>
-                  </div>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="font-display text-[34px] leading-none font-semibold">{tdee.target_calories.toLocaleString(localeTag(locale))}</p>
+                  <p className="text-sm text-gray-500 mt-1">{t('onb.perDay')}</p>
                 </div>
-
-                {/* Invite Code Section */}
-                <div className="bg-gray-50 dark:bg-dark-850/50 rounded-xl p-4 border border-gray-100 dark:border-dark-800/30 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-gray-500 dark:text-dark-400 uppercase tracking-wider">Einladungscode</span>
-                    {inviteExpired && (
-                      <span className="flex items-center gap-1 text-[10px] text-amber-500 font-medium">
-                        <AlertTriangle size={10} /> Abgelaufen
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <code className={clsx(
-                      'text-lg font-mono font-bold tracking-widest',
-                      inviteExpired ? 'text-gray-400 line-through' : 'text-accent-400'
-                    )}>
-                      {household.invite_code}
-                    </code>
-                    {!inviteExpired && (
-                      <button
-                        onClick={() => { navigator.clipboard.writeText(household.invite_code); toast.success('Kopiert!'); }}
-                        className="p-1.5 rounded-lg hover:bg-dark-700 transition-colors text-gray-400 hover:text-white"
-                      >
-                        <Copy size={14} />
-                      </button>
-                    )}
-                  </div>
-                  {household.invite_expires_at && (
-                    <p className="text-[10px] text-gray-400 dark:text-dark-500 flex items-center gap-1">
-                      <Clock size={10} />
-                      {inviteExpired ? 'Abgelaufen' : `Gültig bis ${new Date(household.invite_expires_at).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`}
-                    </p>
-                  )}
-                  {isCreator && (
-                    <button
-                      onClick={handleRegenerateCode}
-                      className="flex items-center gap-1.5 text-xs text-accent-400 hover:underline"
-                    >
-                      <RefreshCw size={12} /> Neuen Code generieren
-                    </button>
-                  )}
-                </div>
-
-                {/* Members */}
-                <div className="space-y-2">
-                  <p className="text-xs font-semibold text-gray-500 dark:text-dark-400 uppercase tracking-wider">Mitglieder</p>
-                  {household.members.map((m) => (
-                    <div key={m.id} className="flex items-center justify-between p-3 rounded-xl bg-gray-50 dark:bg-dark-850/30 border border-gray-100 dark:border-dark-800/20">
-                      <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-lg bg-accent-500/15 flex items-center justify-center text-accent-400 text-sm font-bold">
-                          {m.username.charAt(0).toUpperCase()}
-                        </div>
-                        <div>
-                          <span className="text-sm font-medium text-gray-900 dark:text-white">{m.username}</span>
-                          {m.id === household.created_by && (
-                            <span className="ml-2 text-[10px] bg-accent-500/15 text-accent-400 px-2 py-0.5 rounded-full">Admin</span>
-                          )}
-                        </div>
-                      </div>
-                      {isCreator && m.id !== user?.id && (
-                        <button
-                          onClick={() => handleRemoveMember(m.id, m.username)}
-                          className="p-1.5 rounded-lg text-gray-400 hover:text-red-400 hover:bg-red-500/10 transition-colors"
-                          title="Mitglied entfernen"
-                        >
-                          <UserMinus size={14} />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
+                <button className="btn-secondary h-10 px-4 text-sm" onClick={openBody}>
+                  {t('profile.goalEdit')}
+                </button>
               </div>
-
-              {/* How it works info */}
-              <div className="glass-card p-5 sm:p-6">
-                <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-3">So funktioniert der Haushalt</h3>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <HowItWorksItem
-                    step="1"
-                    title="Persönliche Pläne"
-                    desc="Jedes Mitglied erstellt eigene Essenspläne mit individuellen Makrozielen."
-                  />
-                  <HowItWorksItem
-                    step="2"
-                    title="Gemeinsam planen"
-                    desc="Seht die Pläne aller Mitglieder im Meal Planner unter 'Haushalt'."
-                  />
-                  <HowItWorksItem
-                    step="3"
-                    title="Zusammen einkaufen"
-                    desc="Die Einkaufsliste fasst die Zutaten aller Haushaltsmitglieder zusammen."
-                  />
-                </div>
-              </div>
+              <dl className="grid grid-cols-3 gap-3 mt-5 pt-4 border-t border-gray-200">
+                {(
+                  [
+                    ['macro.protein', tdee.protein_g],
+                    ['macro.carbs', tdee.carbs_g],
+                    ['macro.fat', tdee.fat_g],
+                  ] as const
+                ).map(([k, v]) => (
+                  <div key={k}>
+                    <dt className="text-[13px] text-gray-500">{t(k)}</dt>
+                    <dd className="text-base font-semibold mt-0.5">{Math.round(v)} g</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="text-[13px] text-gray-500 mt-4">
+                {bodySummary}
+                <br />
+                {profile?.activity_level && t(`body.activity.${profile.activity_level}`)} · {profile?.goal && t(`body.goal.${profile.goal}`)}
+              </p>
             </>
           ) : (
-            /* No Household — Create or Join */
-            <div className="glass-card p-6 sm:p-8 space-y-6">
-              <div className="text-center">
-                <div className="w-16 h-16 rounded-2xl bg-accent-500/10 flex items-center justify-center mx-auto mb-4">
-                  <Users size={28} className="text-accent-400" />
-                </div>
-                <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-2">Gemeinsam essen, gemeinsam planen</h2>
-                <p className="text-sm text-gray-500 dark:text-dark-400 max-w-md mx-auto">
-                  Erstelle einen Haushalt oder tritt einem bei. So könnt ihr als Familie oder WG zusammen Essenspläne machen und eine gemeinsame Einkaufsliste nutzen.
-                </p>
-              </div>
-
-              {showHouseholdCreate ? (
-                <div className="max-w-sm mx-auto space-y-3">
-                  <input
-                    type="text"
-                    placeholder="Name des Haushalts (z.B. 'Familie Müller')"
-                    value={householdName}
-                    onChange={(e) => setHouseholdName(e.target.value)}
-                    className="input"
-                    onKeyDown={(e) => e.key === 'Enter' && handleCreateHousehold()}
-                    maxLength={50}
-                  />
-                  <div className="flex gap-2">
-                    <button onClick={handleCreateHousehold} className="btn-primary flex-1" disabled={!householdName.trim()}>
-                      Erstellen
-                    </button>
-                    <button onClick={() => setShowHouseholdCreate(false)} className="btn-secondary px-4">
-                      Abbrechen
-                    </button>
-                  </div>
-                </div>
-              ) : showHouseholdJoin ? (
-                <div className="max-w-sm mx-auto space-y-3">
-                  <input
-                    type="text"
-                    placeholder="Einladungscode eingeben"
-                    value={inviteCode}
-                    onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-                    className="input font-mono text-center tracking-widest text-lg"
-                    onKeyDown={(e) => e.key === 'Enter' && handleJoinHousehold()}
-                    maxLength={20}
-                  />
-                  <div className="flex gap-2">
-                    <button onClick={handleJoinHousehold} className="btn-primary flex-1" disabled={!inviteCode.trim()}>
-                      Beitreten
-                    </button>
-                    <button onClick={() => setShowHouseholdJoin(false)} className="btn-secondary px-4">
-                      Abbrechen
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex flex-col sm:flex-row gap-3 max-w-md mx-auto">
-                  <button
-                    onClick={() => setShowHouseholdCreate(true)}
-                    className="flex-1 flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl border border-accent-500/30 bg-accent-500/10 text-accent-600 dark:text-accent-400 hover:bg-accent-500/20 transition-all text-sm font-semibold"
-                  >
-                    <Plus size={18} /> Haushalt erstellen
-                  </button>
-                  <button
-                    onClick={() => setShowHouseholdJoin(true)}
-                    className="flex-1 flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl border border-gray-200 dark:border-dark-700 bg-gray-50 dark:bg-dark-800 text-gray-600 dark:text-dark-300 hover:border-gray-300 dark:hover:border-dark-600 transition-all text-sm font-semibold"
-                  >
-                    <UserPlus size={18} /> Mit Code beitreten
-                  </button>
-                </div>
-              )}
+            <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+              <p className="text-[15px] text-gray-500 flex-1">{t('profile.goalEmpty')}</p>
+              <button className="btn-primary" onClick={openBody}>
+                {t('profile.goalSet')}
+              </button>
             </div>
           )}
         </div>
-      )}
+      </Section>
 
-      {/* ══════════════════════════════════════════════════════════════ */}
-      {/* ── TAB: Settings ── */}
-      {/* ══════════════════════════════════════════════════════════════ */}
-      {tab === 'settings' && (
-        <div className="space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Theme & Language */}
-            <div className="glass-card p-5 sm:p-6 space-y-6" id="tour-settings">
-              <div className="flex items-center gap-2 text-gray-900 dark:text-white">
-                <Settings size={20} className="text-accent-400" />
-                <h2 className="text-lg font-bold">{t('profile.settings')}</h2>
-              </div>
+      {/* ── Essen ── */}
+      <Section title={t('profile.food')}>
+        <div className="card px-5">
+          <Row label={t('profile.diet')} value={dietLabel} onClick={openFood} />
+          <Row label={t('profile.allergiesLabel')} value={allergyLabel} onClick={openFood} last />
+        </div>
+      </Section>
 
-              {/* Theme */}
-              <div>
-                <label className="text-sm font-medium text-gray-700 dark:text-dark-300 mb-2 block">{t('profile.theme')}</label>
-                <div className="grid grid-cols-3 gap-2">
-                  {themes.map(({ value, label, icon: Icon, desc }) => (
-                    <button
-                      key={value}
-                      onClick={() => setMode(value)}
-                      className={clsx(
-                        'flex flex-col items-center gap-1 rounded-xl p-3 text-xs font-medium transition-all border',
-                        mode === value
-                          ? 'border-accent-500/50 bg-accent-500/10 text-accent-600 dark:text-accent-400 shadow-sm'
-                          : 'border-gray-200 dark:border-dark-700/30 text-gray-500 dark:text-dark-400 hover:border-accent-500/30'
-                      )}
-                    >
-                      <Icon size={20} />
-                      <span>{label}</span>
-                      <span className="text-[10px] text-gray-400 dark:text-dark-500 hidden sm:block">{desc}</span>
+      {/* ── Haushalt ── */}
+      <Section title={t('profile.householdTitle')}>
+        {household ? (
+          <div className="card p-5 space-y-5">
+            <div>
+              <h3 className="font-display text-xl font-semibold">{household.name}</h3>
+              <p className="text-[13px] text-gray-500 mt-0.5">
+                {fmt(t('profile.members'), { n: household.members.length, max: household.max_members })}
+              </p>
+            </div>
+            <ul className="-my-1">
+              {household.members.map((m, i) => (
+                <li key={m.id} className="flex items-center gap-3 min-h-[52px]">
+                  <Avatar name={m.username} size={36} tone={i + 1} />
+                  <span className="flex-1 min-w-0 text-[15px] font-medium truncate">
+                    {m.username}
+                    {m.id === user?.id && <span className="text-gray-500 font-normal"> ({t('profile.you')})</span>}
+                  </span>
+                  {m.id === household.created_by && <span className="badge bg-gray-100 text-gray-600">{t('profile.admin')}</span>}
+                  {isAdmin && m.id !== user?.id && (
+                    <button className="btn-ghost h-11 px-3 text-sm text-tomato-700" onClick={() => removeMember(m.id, m.username)}>
+                      {t('week.delete')}
                     </button>
-                  ))}
-                </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <div className="rounded-xl bg-gray-100 p-4">
+              <p className="text-[13px] font-semibold text-gray-500">{t('profile.inviteCode')}</p>
+              <div className="flex items-center gap-2 mt-1">
+                <code className={clsx('font-mono text-xl font-semibold tracking-[0.15em] flex-1', inviteExpired && 'line-through text-gray-500')}>
+                  {household.invite_code}
+                </code>
+                {!inviteExpired && (
+                  <button className="icon-btn" onClick={() => copyCode(household.invite_code)} aria-label={t('profile.inviteCopy')}>
+                    <Copy size={18} aria-hidden="true" />
+                  </button>
+                )}
               </div>
-
-              {/* Language */}
-              <div>
-                <label className="text-sm font-medium text-gray-700 dark:text-dark-300 mb-2 block">
-                  <Globe size={14} className="inline mr-1" />
-                  {t('profile.language')}
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {LOCALE_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.value}
-                      onClick={() => setLocale(opt.value)}
-                      className={clsx(
-                        'flex items-center gap-2 rounded-xl p-3 text-sm font-medium transition-all border',
-                        locale === opt.value
-                          ? 'border-accent-500/50 bg-accent-500/10 text-accent-600 dark:text-accent-400 shadow-sm'
-                          : 'border-gray-200 dark:border-dark-700/30 text-gray-500 dark:text-dark-400 hover:border-accent-500/30'
-                      )}
-                    >
-                      <span className="text-lg">{opt.flag}</span>
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
+              <div className="flex items-center justify-between gap-3 mt-1">
+                <p className="text-[13px] text-gray-500">
+                  {inviteExpired
+                    ? t('profile.inviteExpired')
+                    : household.invite_expires_at &&
+                      fmt(t('profile.inviteValid'), {
+                        date: new Date(household.invite_expires_at).toLocaleDateString(localeTag(locale), { day: 'numeric', month: 'short' }),
+                      })}
+                </p>
+                {isAdmin && (
+                  <button className="text-sm font-semibold text-basil-600 min-h-[44px]" onClick={renewCode}>
+                    {t('profile.inviteNew')}
+                  </button>
+                )}
               </div>
             </div>
-
-            {/* Change Password */}
-            <div className="glass-card p-5 sm:p-6 space-y-4">
-              <div className="flex items-center gap-2 text-gray-900 dark:text-white">
-                <Lock size={20} className="text-fire-400" />
-                <h2 className="text-lg font-bold">{t('profile.changePassword')}</h2>
-              </div>
-              <div className="space-y-3">
-                <div className="relative">
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    placeholder={t('auth.password') + ' (alt)'}
-                    value={oldPassword}
-                    onChange={(e) => setOldPassword(e.target.value)}
-                    className="input pr-10"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400"
-                  >
-                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                </div>
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  placeholder={t('auth.password') + ' (neu)'}
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="input"
-                />
-                <button
-                  onClick={handleChangePassword}
-                  disabled={changingPassword || !oldPassword || !newPassword}
-                  className="btn-primary w-full"
-                >
-                  {changingPassword ? t('general.loading') : t('profile.changePassword')}
-                </button>
-              </div>
+            <button className="text-sm font-semibold text-tomato-700 min-h-[44px]" onClick={leaveHousehold}>
+              {t('profile.leave')}
+            </button>
+          </div>
+        ) : (
+          <div className="card p-5">
+            <p className="text-[15px] text-gray-500">{t('profile.householdText')}</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
+              <button className="btn-primary" onClick={() => setSheet('create')}>
+                {t('profile.householdCreate')}
+              </button>
+              <button className="btn-secondary" onClick={() => setSheet('join')}>
+                {t('profile.householdJoin')}
+              </button>
             </div>
           </div>
+        )}
+      </Section>
+
+      {/* ── App ── */}
+      <Section title={t('profile.app')}>
+        <div className="card px-5">
+          <div className="flex items-center justify-between gap-4 min-h-[64px] border-b border-gray-200">
+            <span className="text-[15px] font-medium">{t('profile.language')}</span>
+            <div className="segmented grid-cols-2 w-44">
+              {LOCALE_OPTIONS.map((o) => (
+                <button
+                  key={o.value}
+                  className={locale === o.value ? 'segment-active' : 'segment'}
+                  aria-pressed={locale === o.value}
+                  onClick={() => setLocale(o.value)}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <Link to="/pricing" className="flex items-center gap-3 min-h-[60px]">
+            <span className="flex-1 text-[15px] font-medium">{t('profile.pro')}</span>
+            <span className="text-sm text-gray-500">{user?.is_premium ? t('profile.proActive') : t('profile.proInfo')}</span>
+            <ChevronRight size={18} className="text-gray-400" aria-hidden="true" />
+          </Link>
         </div>
+      </Section>
+
+      {/* ── Konto ── */}
+      <Section title={t('profile.accountTitle')}>
+        <div className="card px-5">
+          <Row label={t('profile.changePassword')} onClick={() => setSheet('password')} />
+          <button className="flex items-center w-full min-h-[60px] text-left text-[15px] font-medium text-tomato-700" onClick={() => setSheet('delete')}>
+            {t('profile.deleteAccount')}
+          </button>
+        </div>
+      </Section>
+
+      {/* ── Sheets ── */}
+      {sheet === 'body' && (
+        <Sheet
+          title={t('profile.goalTitle')}
+          onClose={close}
+          footer={
+            <SaveButton busy={busy} disabled={!bodyValid(body)} onClick={saveBody}>
+              {t('general.save')}
+            </SaveButton>
+          }
+        >
+          <div className="space-y-7">
+            <AboutFields value={body} onChange={setBody} />
+            <DayFields value={body} onChange={setBody} />
+          </div>
+        </Sheet>
+      )}
+
+      {sheet === 'food' && (
+        <Sheet
+          title={t('profile.food')}
+          onClose={close}
+          footer={
+            <SaveButton busy={busy} onClick={saveFood}>
+              {t('general.save')}
+            </SaveButton>
+          }
+        >
+          <fieldset>
+            <legend className="input-label">{t('profile.diet')}</legend>
+            <div className="flex flex-wrap gap-2">
+              {DIET_OPTIONS.map((o) => (
+                <button key={o.value} type="button" className={diet === o.value ? 'chip-active' : 'chip'} aria-pressed={diet === o.value} onClick={() => setDiet(o.value)}>
+                  {t(`diet.${o.value}`)}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="mt-6">
+            <legend className="input-label">{t('profile.allergiesLabel')}</legend>
+            <div className="flex flex-wrap gap-2">
+              {ALLERGY_OPTIONS.map((o) => {
+                const on = allergies.includes(o.value);
+                return (
+                  <button
+                    key={o.value}
+                    type="button"
+                    className={on ? 'chip-active' : 'chip'}
+                    aria-pressed={on}
+                    onClick={() => setAllergies((a) => (on ? a.filter((x) => x !== o.value) : [...a, o.value]))}
+                  >
+                    {t(`allergy.${o.value}`)}
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+        </Sheet>
+      )}
+
+      {sheet === 'create' && (
+        <Sheet
+          title={t('profile.householdCreate')}
+          onClose={close}
+          footer={
+            <SaveButton busy={busy} disabled={!hhName.trim()} onClick={createHousehold}>
+              {t('profile.householdCreate')}
+            </SaveButton>
+          }
+        >
+          <label htmlFor="hh-name" className="input-label">
+            {t('profile.householdName')}
+          </label>
+          <input
+            id="hh-name"
+            className="input"
+            value={hhName}
+            maxLength={50}
+            placeholder={t('profile.householdNamePlaceholder')}
+            onChange={(e) => setHhName(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && hhName.trim() && createHousehold()}
+            autoFocus
+          />
+        </Sheet>
+      )}
+
+      {sheet === 'join' && (
+        <Sheet
+          title={t('profile.householdJoin')}
+          onClose={close}
+          footer={
+            <SaveButton busy={busy} disabled={!code.trim()} onClick={joinHousehold}>
+              {t('profile.householdJoin')}
+            </SaveButton>
+          }
+        >
+          <label htmlFor="hh-code" className="input-label">
+            {t('profile.inviteCode')}
+          </label>
+          <input
+            id="hh-code"
+            className="input font-mono text-lg tracking-[0.15em] uppercase"
+            value={code}
+            maxLength={20}
+            autoCapitalize="characters"
+            autoComplete="off"
+            onChange={(e) => setCode(e.target.value.toUpperCase())}
+            onKeyDown={(e) => e.key === 'Enter' && code.trim() && joinHousehold()}
+            autoFocus
+          />
+        </Sheet>
+      )}
+
+      {sheet === 'password' && (
+        <Sheet
+          title={t('profile.changePassword')}
+          onClose={close}
+          footer={
+            <SaveButton busy={busy} disabled={!pw.old || pw.new.length < 8} onClick={changePassword}>
+              {t('profile.changePassword')}
+            </SaveButton>
+          }
+        >
+          <div className="space-y-4">
+            <div>
+              <label htmlFor="pw-old" className="input-label">
+                {t('profile.oldPassword')}
+              </label>
+              <PasswordInput
+                id="pw-old"
+                value={pw.old}
+                onChange={(v) => setPw({ ...pw, old: v })}
+                show={pw.show}
+                onToggle={() => setPw({ ...pw, show: !pw.show })}
+                autoComplete="current-password"
+              />
+            </div>
+            <div>
+              <label htmlFor="pw-new" className="input-label">
+                {t('profile.newPassword')}
+              </label>
+              <PasswordInput id="pw-new" value={pw.new} onChange={(v) => setPw({ ...pw, new: v })} show={pw.show} autoComplete="new-password" />
+              <p className="text-xs text-gray-500 mt-1.5">{t('profile.passwordHint')}</p>
+            </div>
+          </div>
+        </Sheet>
+      )}
+
+      {sheet === 'delete' && (
+        <Sheet
+          title={t('profile.deleteAccount')}
+          onClose={close}
+          footer={
+            <button className="btn-primary w-full bg-tomato-600 hover:bg-tomato-700" disabled={!deletePw || busy} onClick={deleteAccount}>
+              {busy && <Loader2 size={18} className="animate-spin" aria-hidden="true" />}
+              {t('profile.deleteButton')}
+            </button>
+          }
+        >
+          <p className="text-[15px] text-gray-600">{t('profile.deleteText')}</p>
+          <label htmlFor="pw-delete" className="input-label mt-5">
+            {t('profile.deleteConfirm')}
+          </label>
+          <PasswordInput id="pw-delete" value={deletePw} onChange={setDeletePw} show={false} autoComplete="current-password" />
+        </Sheet>
       )}
     </div>
   );
 }
 
-/* ── Helper Components ── */
-
-function StatCard({ icon, label, value, color, bg }: { icon: React.ReactNode; label: string; value: string | number; color: string; bg: string }) {
+function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="glass-card p-4 text-center">
-      <div className={`w-10 h-10 rounded-xl ${bg} flex items-center justify-center ${color} mx-auto mb-2`}>
-        {icon}
-      </div>
-      <p className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">{value}</p>
-      <p className="text-xs text-gray-500 dark:text-dark-400">{label}</p>
-    </div>
+    <section>
+      <h2 className="section-title">{title}</h2>
+      {children}
+    </section>
   );
 }
 
-function InfoRow({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
+function Row({ label, value, onClick, last }: { label: string; value?: string; onClick: () => void; last?: boolean }) {
   return (
-    <div className="flex flex-col p-3 rounded-xl bg-gray-50 dark:bg-dark-850/50 border border-gray-100 dark:border-dark-800/30">
-      <span className="text-xs text-gray-400 dark:text-dark-500 mb-1">{label}</span>
-      <span className={clsx('text-sm font-semibold truncate', accent ? 'text-accent-400' : 'text-gray-900 dark:text-white')}>
-        {value}
-      </span>
-    </div>
+    <button onClick={onClick} className={clsx('flex items-center gap-3 w-full min-h-[60px] text-left', !last && 'border-b border-gray-200')}>
+      <span className="text-[15px] font-medium shrink-0">{label}</span>
+      <span className="flex-1 min-w-0 text-right text-sm text-gray-500 truncate">{value}</span>
+      <ChevronRight size={18} className="text-gray-400 shrink-0" aria-hidden="true" />
+    </button>
   );
 }
 
-function DataPill({ label, value }: { label: string; value: string }) {
+function SaveButton({ busy, disabled, onClick, children }: { busy: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
   return (
-    <div className="flex flex-col items-center p-3 rounded-xl bg-gray-50 dark:bg-dark-850/50 border border-gray-100 dark:border-dark-800/30">
-      <span className="text-[10px] text-gray-400 dark:text-dark-500 uppercase tracking-wider mb-1">{label}</span>
-      <span className="text-sm font-semibold text-gray-900 dark:text-white">{value}</span>
-    </div>
-  );
-}
-
-function MacroPill({ label, value, color }: { label: string; value: string; color: string }) {
-  return (
-    <div className="flex flex-col items-center p-3 rounded-xl bg-gray-50 dark:bg-dark-850/50 border border-gray-100 dark:border-dark-800/30">
-      <span className="text-[10px] text-gray-400 dark:text-dark-500 uppercase tracking-wider mb-1">{label}</span>
-      <span className={clsx('text-sm font-bold', color)}>{value}</span>
-    </div>
-  );
-}
-
-function HowItWorksItem({ step, title, desc }: { step: string; title: string; desc: string }) {
-  return (
-    <div className="text-center">
-      <div className="w-8 h-8 rounded-lg bg-accent-500/10 flex items-center justify-center text-accent-400 text-sm font-bold mx-auto mb-2">
-        {step}
-      </div>
-      <h4 className="text-sm font-semibold text-gray-900 dark:text-white mb-1">{title}</h4>
-      <p className="text-xs text-gray-500 dark:text-dark-400">{desc}</p>
-    </div>
+    <button className="btn-primary w-full" disabled={disabled || busy} onClick={onClick}>
+      {busy && <Loader2 size={18} className="animate-spin" aria-hidden="true" />}
+      {children}
+    </button>
   );
 }

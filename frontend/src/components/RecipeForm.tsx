@@ -224,17 +224,17 @@ export default function RecipeForm({ recipe, onSubmit, onClose, isLoading }: Pro
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4">
       {/* Backdrop */}
       <div
-        className="absolute inset-0 bg-black/40 dark:bg-black/60 backdrop-blur-[2px] dark:backdrop-blur-sm"
+        className="absolute inset-0 bg-ink/40"
         onClick={onClose}
       />
 
       {/* Modal */}
-      <div className="relative w-full max-w-2xl max-h-[92vh] overflow-y-auto bg-white dark:bg-dark-900 border border-gray-200 dark:border-dark-800/50 rounded-2xl shadow-2xl animate-slide-up">
+      <div className="relative w-full max-w-2xl max-h-[92dvh] overflow-y-auto bg-white rounded-t-3xl sm:rounded-3xl animate-sheet-up">
         {/* Header */}
-        <div className="sticky top-0 z-10 flex items-center justify-between p-5 sm:p-6 pb-4 bg-white dark:bg-dark-900 border-b border-gray-100 dark:border-dark-800/50 rounded-t-2xl">
+        <div className="sticky top-0 z-10 flex items-center justify-between p-5 sm:p-6 pb-4 bg-white dark:bg-dark-900 border-b border-gray-100 dark:border-dark-800/50 rounded-t-3xl">
           <div>
             <h2 className="text-lg sm:text-xl font-bold text-gray-900 dark:text-white">
               {isEditing ? 'Rezept bearbeiten' : 'Neues Rezept'}
@@ -245,7 +245,8 @@ export default function RecipeForm({ recipe, onSubmit, onClose, isLoading }: Pro
           </div>
           <button
             onClick={onClose}
-            className="p-2 rounded-xl text-gray-400 dark:text-dark-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-dark-800 transition-all"
+            aria-label="Schließen"
+            className="icon-btn"
           >
             <X size={20} />
           </button>
@@ -278,7 +279,7 @@ export default function RecipeForm({ recipe, onSubmit, onClose, isLoading }: Pro
           </div>
 
           {/* Kategorie & Mahlzeittyp & Portionen */}
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
               <label className="input-label">Kategorie *</label>
               <CustomSelect
@@ -297,7 +298,7 @@ export default function RecipeForm({ recipe, onSubmit, onClose, isLoading }: Pro
                 size="sm"
               />
             </div>
-            <div>
+            <div className="col-span-2 sm:col-span-1">
               <label className="input-label">Portionen</label>
               <input
                 type="number"
@@ -346,17 +347,19 @@ export default function RecipeForm({ recipe, onSubmit, onClose, isLoading }: Pro
                     )}
                   >
                     {/* Main row: name + quantity + unit + delete */}
-                    <div className="flex items-center gap-2 p-3">
-                      <IngredientAutocomplete
-                        value={ing.name}
-                        onChange={(name) => updateIngredient(index, 'name', name)}
-                        onSelect={(suggestion) => handleIngredientSelect(index, suggestion)}
-                        placeholder="Zutat suchen..."
-                        compact
-                      />
+                    <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 p-3">
+                      <div className="w-full sm:w-auto sm:flex-1 min-w-0 flex">
+                        <IngredientAutocomplete
+                          value={ing.name}
+                          onChange={(name) => updateIngredient(index, 'name', name)}
+                          onSelect={(suggestion) => handleIngredientSelect(index, suggestion)}
+                          placeholder="Zutat suchen..."
+                          compact
+                        />
+                      </div>
                       <input
                         type="number"
-                        className="input w-20 sm:w-24 text-center text-sm py-2 px-2"
+                        className="input flex-1 sm:flex-none sm:w-24 text-center text-sm py-2 px-2"
                         placeholder="Menge"
                         min={0}
                         step={0.1}
@@ -366,7 +369,7 @@ export default function RecipeForm({ recipe, onSubmit, onClose, isLoading }: Pro
                         }
                       />
                       <CustomSelect
-                        className="w-20 sm:w-24"
+                        className="flex-1 sm:flex-none sm:w-32"
                         options={UNIT_OPTIONS}
                         value={ing.unit}
                         onChange={(val) => updateIngredient(index, 'unit', val)}
@@ -376,7 +379,8 @@ export default function RecipeForm({ recipe, onSubmit, onClose, isLoading }: Pro
                         <button
                           type="button"
                           onClick={() => removeIngredient(index)}
-                          className="p-1.5 text-gray-400 dark:text-dark-500 hover:text-red-400 transition-colors flex-shrink-0"
+                          aria-label="Zutat entfernen"
+                          className="w-11 h-11 inline-flex items-center justify-center text-gray-400 hover:text-tomato-700 transition-colors flex-shrink-0"
                         >
                           <Trash2 size={15} />
                         </button>

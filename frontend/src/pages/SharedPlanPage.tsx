@@ -1,82 +1,91 @@
 /**
- * MacroMate – Shared Plan Page
- * Öffentliche Ansicht eines geteilten Tagesplans (kein Login nötig).
+ * Geteilter Tagesplan – öffentlich, ohne Login.
  */
 
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import type { MealPlan } from '../types';
+import { ChevronRight } from 'lucide-react';
+import type { MealPlan, MealPlanEntry } from '../types';
 import { mealPlanAPI } from '../services/api';
-import MealPlanView from '../components/MealPlanView';
-import { Loader2, ChefHat, ArrowLeft } from 'lucide-react';
+import { useI18nStore } from '../stores/i18nStore';
+import { Logo } from '../components/ui/NavIcons';
+import RecipeSheet from '../components/RecipeSheet';
+import { fromISODate, formatLongDate } from '../lib/dates';
+import { formatQty, kcal, scaleFactor, sortEntries } from '../lib/recipes';
+import { fmt } from '../lib/format';
 
 export default function SharedPlanPage() {
   const { shareToken } = useParams<{ shareToken: string }>();
+  const t = useI18nStore((s) => s.t);
+  const locale = useI18nStore((s) => s.locale);
   const [plan, setPlan] = useState<MealPlan | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [state, setState] = useState<'loading' | 'ok' | 'error'>('loading');
+  const [open, setOpen] = useState<MealPlanEntry | null>(null);
 
   useEffect(() => {
     if (!shareToken) return;
-    setLoading(true);
     mealPlanAPI
       .getShared(shareToken)
-      .then(setPlan)
-      .catch(() => setError('Dieser Link ist ungültig oder der Plan wurde nicht mehr geteilt.'))
-      .finally(() => setLoading(false));
+      .then((p) => {
+        setPlan(p);
+        setState('ok');
+      })
+      .catch(() => setState('error'));
   }, [shareToken]);
 
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-dark-950">
-        <Loader2 size={40} className="animate-spin text-accent-400" />
-      </div>
-    );
-  }
-
-  if (error || !plan) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-dark-950 p-4">
-        <div className="glass-card p-8 sm:p-12 text-center max-w-md w-full">
-          <div className="w-16 h-16 rounded-2xl bg-red-50 dark:bg-red-500/10 flex items-center justify-center mx-auto mb-4">
-            <ChefHat size={28} className="text-red-400" />
-          </div>
-          <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-2">
-            Plan nicht gefunden
-          </h2>
-          <p className="text-gray-500 dark:text-dark-400 mb-6">
-            {error || 'Dieser geteilte Plan existiert nicht.'}
-          </p>
-          <Link to="/" className="btn-primary inline-flex">
-            <ArrowLeft size={16} />
-            Zur Startseite
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-dark-950 py-8 px-4">
-      <div className="max-w-3xl mx-auto space-y-6">
-        {/* Branding Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-accent-400 to-accent-600 flex items-center justify-center">
-              <ChefHat size={18} className="text-white" />
-            </div>
-            <span className="text-lg font-bold text-gray-900 dark:text-white">MacroMate</span>
-          </div>
-          <Link
-            to="/register"
-            className="btn-primary text-sm"
-          >
-            Kostenlos starten
+    <div className="min-h-screen bg-sage">
+      <div className="max-w-xl mx-auto px-5 py-6">
+        <header className="flex items-center justify-between mb-8">
+          <Link to="/" className="flex items-center gap-2.5">
+            <Logo size={30} />
+            <span className="font-display text-xl font-bold tracking-tight">MacroMate</span>
           </Link>
-        </div>
+          <Link to="/register" className="btn-primary min-h-[44px] rounded-full px-4 text-sm">
+            {t('landing.cta')}
+          </Link>
+        </header>
 
-        <MealPlanView plan={plan} isSharedView />
+        {state === 'loading' && <div className="skeleton h-72" aria-busy="true" />}
+
+        {state === 'error' && (
+          <section className="card p-6 text-center">
+            <h1 className="font-display text-2xl font-semibold">{t('shared.notFound')}</h1>
+            <p className="text-[15px] text-gray-500 mt-2">{t('shared.notFoundText')}</p>
+          </section>
+        )}
+
+        {state === 'ok' && plan && (
+          <>
+            <p className="eyebrow mb-1">{t('shared.eyebrow')}</p>
+            <h1 className="page-title mb-6">{formatLongDate(fromISODate(plan.date), locale)}</h1>
+            <ul className="card px-5">
+              {sortEntries(plan.entries).map((e) => (
+                <li key={e.id} className="last:[&>button]:border-b-0">
+                  <button className="list-row" onClick={() => setOpen(e)}>
+                    <span className="w-[84px] text-[13px] text-gray-500 shrink-0">{t(`slot.${e.meal_slot}`)}</span>
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-[15px] font-medium">{e.recipe.name}</span>
+                      <span className="block text-xs text-gray-500">{kcal(e.total_calories)} kcal</span>
+                    </span>
+                    <ChevronRight size={18} className="text-gray-400" aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="text-[13px] text-gray-500 mt-4">{fmt(t('week.dayTotal'), { n: kcal(plan.actual_calories), goal: kcal(plan.target_calories) })}</p>
+          </>
+        )}
       </div>
+
+      {open && (
+        <RecipeSheet
+          recipe={open.recipe}
+          factor={scaleFactor(open)}
+          servingsLabel={fmt(t('today.portions'), { n: formatQty(open.servings) })}
+          onClose={() => setOpen(null)}
+        />
+      )}
     </div>
   );
 }

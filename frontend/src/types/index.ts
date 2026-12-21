@@ -225,17 +225,17 @@ export interface SelectOption {
 }
 
 export const CATEGORY_OPTIONS: SelectOption[] = [
-  { value: 'vegan', label: '🌱 Vegan' },
-  { value: 'vegetarisch', label: '🥚 Vegetarisch' },
-  { value: 'fleisch', label: '🥩 Fleisch' },
-  { value: 'fisch', label: '🐟 Fisch' },
+  { value: 'vegan', label: 'Vegan' },
+  { value: 'vegetarisch', label: 'Vegetarisch' },
+  { value: 'fleisch', label: 'Fleisch' },
+  { value: 'fisch', label: 'Fisch' },
 ];
 
 export const MEAL_TYPE_OPTIONS: SelectOption[] = [
-  { value: 'frühstück', label: '🌅 Frühstück' },
-  { value: 'hauptgericht', label: '🍽️ Hauptgericht' },
-  { value: 'snack', label: '🍎 Snack' },
-  { value: 'dessert', label: '🍰 Dessert' },
+  { value: 'frühstück', label: 'Frühstück' },
+  { value: 'hauptgericht', label: 'Hauptgericht' },
+  { value: 'snack', label: 'Snack' },
+  { value: 'dessert', label: 'Dessert' },
 ];
 
 export const UNIT_OPTIONS: SelectOption[] = [
@@ -257,27 +257,27 @@ export const UNIT_OPTIONS: SelectOption[] = [
 // ── Allergy & Diet Options ──
 
 export const ALLERGY_OPTIONS: SelectOption[] = [
-  { value: 'gluten', label: '🌾 Gluten' },
-  { value: 'laktose', label: '🥛 Laktose' },
-  { value: 'nüsse', label: '🥜 Nüsse' },
-  { value: 'erdnüsse', label: '🥜 Erdnüsse' },
-  { value: 'soja', label: '🫘 Soja' },
-  { value: 'ei', label: '🥚 Eier' },
-  { value: 'fisch', label: '🐟 Fisch' },
-  { value: 'schalentiere', label: '🦐 Schalentiere' },
-  { value: 'sellerie', label: '🥬 Sellerie' },
-  { value: 'senf', label: '🟡 Senf' },
-  { value: 'sesam', label: '⚪ Sesam' },
-  { value: 'fructose', label: '🍎 Fruktose' },
+  { value: 'gluten', label: 'Gluten' },
+  { value: 'laktose', label: 'Laktose' },
+  { value: 'nüsse', label: 'Nüsse' },
+  { value: 'erdnüsse', label: 'Erdnüsse' },
+  { value: 'soja', label: 'Soja' },
+  { value: 'ei', label: 'Eier' },
+  { value: 'fisch', label: 'Fisch' },
+  { value: 'schalentiere', label: 'Schalentiere' },
+  { value: 'sellerie', label: 'Sellerie' },
+  { value: 'senf', label: 'Senf' },
+  { value: 'sesam', label: 'Sesam' },
+  { value: 'fructose', label: 'Fruktose' },
 ];
 
 export const DIET_OPTIONS: SelectOption[] = [
-  { value: 'keine', label: '🍽️ Keine Einschränkung' },
-  { value: 'vegetarisch', label: '🥚 Vegetarisch' },
-  { value: 'vegan', label: '🌱 Vegan' },
-  { value: 'pescetarisch', label: '🐟 Pescetarisch' },
-  { value: 'keto', label: '🥑 Keto' },
-  { value: 'paleo', label: '🍖 Paleo' },
+  { value: 'keine', label: 'Keine Einschränkung' },
+  { value: 'vegetarisch', label: 'Vegetarisch' },
+  { value: 'vegan', label: 'Vegan' },
+  { value: 'pescetarisch', label: 'Pescetarisch' },
+  { value: 'keto', label: 'Keto' },
+  { value: 'paleo', label: 'Paleo' },
 ];
 
 // ── Macro Filter (for advanced search) ──

@@ -48,16 +48,16 @@ export default function CustomSelect({ options, value, onChange, placeholder, cl
         onClick={() => setIsOpen(!isOpen)}
         className={clsx(
           'w-full flex items-center justify-between gap-2',
-          'bg-white dark:bg-dark-850 border border-gray-200 dark:border-dark-700',
+          'bg-white border border-line',
           'rounded-xl text-gray-900 dark:text-dark-100',
           'transition-all duration-150',
           'focus:outline-none focus:border-accent-500 focus:ring-2 focus:ring-accent-500/15',
           'hover:border-gray-300 dark:hover:border-dark-600',
           isOpen && 'border-accent-500 ring-2 ring-accent-500/15',
-          size === 'sm' ? 'px-3 py-2 text-sm' : 'px-4 py-2.5 text-sm',
+          size === 'sm' ? 'min-h-[40px] px-3 text-sm' : 'min-h-[48px] px-4 text-[15px]',
         )}
       >
-        <span className={clsx(!selectedOption && 'text-gray-400 dark:text-dark-500')}>
+        <span className={clsx('truncate min-w-0', !selectedOption && 'text-gray-400')}>
           {selectedOption?.label || placeholder || 'Auswählen...'}
         </span>
         <ChevronDown

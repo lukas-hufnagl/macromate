@@ -1,193 +1,105 @@
 /**
- * MacroMate – Layout Component
- * Sidebar navigation (desktop) + bottom tab bar (mobile).
- * Gives a real app feel, not a generic website.
+ * MacroMate – Layout
+ * Handy: 4 Tabs unten (Heute, Woche, Einkauf, Rezepte), Profil über den Avatar oben.
+ * Desktop: schlanke Seitenleiste mit denselben 4 Punkten.
  */
 
-import { Outlet, Link, useLocation } from 'react-router-dom';
-import { useAuthStore } from '../stores/authStore';
-import { useThemeStore } from '../stores/themeStore';
-import { useI18nStore } from '../stores/i18nStore';
-import { useOnboardingTour } from './OnboardingTour';
-import {
-  LayoutDashboard,
-  BookOpen,
-  Calendar,
-  ShoppingCart,
-  User,
-  LogOut,
-  Sun,
-  Moon,
-  ChefHat,
-  Heart,
-  BarChart3,
-} from 'lucide-react';
+import { Outlet, NavLink } from 'react-router-dom';
 import clsx from 'clsx';
+import { useAuthStore } from '../stores/authStore';
+import { useI18nStore } from '../stores/i18nStore';
+import { TodayIcon, WeekIcon, ShopIcon, RecipesIcon, Logo } from './ui/NavIcons';
+import Avatar from './Avatar';
 
 export default function Layout() {
-  useOnboardingTour();
-
-  const { user, logout } = useAuthStore();
-  const { resolved, setMode } = useThemeStore();
+  const user = useAuthStore((s) => s.user);
   const t = useI18nStore((s) => s.t);
-  const location = useLocation();
 
-  const NAV_ITEMS = [
-    { path: '/dashboard', label: t('nav.dashboard'), icon: LayoutDashboard },
-    { path: '/recipes', label: t('nav.recipes'), icon: BookOpen },
-    { path: '/meal-planner', label: t('nav.mealPlanner'), icon: Calendar },
-    { path: '/shopping-list', label: t('nav.shoppingList'), icon: ShoppingCart },
-    { path: '/profile', label: t('nav.profile'), icon: User },
+  const items = [
+    { to: '/today', label: t('nav.today'), Icon: TodayIcon },
+    { to: '/week', label: t('nav.week'), Icon: WeekIcon },
+    { to: '/shopping', label: t('nav.shopping'), Icon: ShopIcon },
+    { to: '/recipes', label: t('nav.recipes'), Icon: RecipesIcon },
   ];
-
-  const SIDEBAR_EXTRA = [
-    { path: '/recipes?tab=favorites', label: t('nav.favorites'), icon: Heart },
-  ];
-
-  const MOBILE_NAV = NAV_ITEMS;
-
-  const toggleTheme = () => setMode(resolved === 'dark' ? 'light' : 'dark');
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-dark-950 flex">
-      {/* ── Desktop Sidebar ── */}
-      <aside className="hidden lg:flex flex-col w-[240px] fixed inset-y-0 left-0 z-40 bg-white/95 dark:bg-dark-900/95 backdrop-blur-md border-r border-gray-100 dark:border-dark-800/50">
-        {/* Logo */}
-        <div className="flex items-center gap-2.5 px-5 h-16 border-b border-gray-100 dark:border-dark-800">
-          <div className="w-8 h-8 rounded-lg bg-accent-600 flex items-center justify-center">
-            <ChefHat size={17} className="text-white" />
-          </div>
-          <span className="text-lg font-bold text-gray-900 dark:text-white">MacroMate</span>
+    <div className="min-h-screen bg-sage">
+      {/* ── Desktop: Seitenleiste ── */}
+      <aside className="hidden lg:flex fixed inset-y-0 left-0 w-[232px] flex-col bg-white border-r border-gray-200 z-30">
+        <div className="flex items-center gap-2.5 h-20 px-6">
+          <Logo size={30} />
+          <span className="font-display text-xl font-bold tracking-tight text-ink">MacroMate</span>
         </div>
-
-        {/* Nav Links */}
-        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-          {NAV_ITEMS.map((item) => {
-            const isActive = location.pathname === item.path;
-            return (
-              <Link
-                key={item.path}
-                to={item.path}
-                className={clsx(
-                  'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-150',
-                  isActive
-                    ? 'bg-accent-50 dark:bg-accent-500/10 text-accent-700 dark:text-accent-400'
-                    : 'text-gray-500 dark:text-dark-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-50 dark:hover:bg-dark-850'
-                )}
-              >
-                <item.icon size={18} className={isActive ? 'text-accent-600 dark:text-accent-400' : ''} />
-                {item.label}
-              </Link>
-            );
-          })}
-
-          {/* Separator */}
-          <div className="pt-3 mt-3 border-t border-gray-100 dark:border-dark-800/50">
-            <p className="px-3 text-[10px] font-semibold text-gray-400 dark:text-dark-600 uppercase tracking-wider mb-2">
-              {t('nav.shortcuts')}
-            </p>
-            {SIDEBAR_EXTRA.map((item) => {
-              const isActive = location.pathname + location.search === item.path;
-              return (
-                <Link
-                  key={item.path}
-                  to={item.path}
-                  className={clsx(
-                    'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-150',
-                    isActive
-                      ? 'bg-accent-50 dark:bg-accent-500/10 text-accent-700 dark:text-accent-400'
-                      : 'text-gray-500 dark:text-dark-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-50 dark:hover:bg-dark-850'
-                  )}
-                >
-                  <item.icon size={18} className={isActive ? 'text-accent-600 dark:text-accent-400' : ''} />
-                  {item.label}
-                </Link>
-              );
-            })}
-          </div>
-        </nav>
-
-        {/* Bottom section */}
-        <div className="px-3 py-3 border-t border-gray-100 dark:border-dark-800 space-y-2">
-          <button
-            onClick={toggleTheme}
-            className="flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm text-gray-500 dark:text-dark-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-50 dark:hover:bg-dark-850 transition-all"
-          >
-            {resolved === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
-            {resolved === 'dark' ? t('general.lightMode') : t('general.darkMode')}
-          </button>
-
-          <div className="flex items-center gap-3 px-3 py-2">
-            <div className="w-8 h-8 rounded-lg bg-accent-100 dark:bg-accent-500/15 flex items-center justify-center text-accent-700 dark:text-accent-400 text-sm font-bold">
-              {user?.username?.charAt(0).toUpperCase()}
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-gray-900 dark:text-white truncate">{user?.username}</p>
-              <p className="text-[11px] text-gray-400 dark:text-dark-500 truncate">{user?.email}</p>
-            </div>
-            <button
-              onClick={logout}
-              className="p-1.5 rounded-lg text-gray-400 dark:text-dark-500 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition-all"
-              title={t('nav.logout')}
+        <nav aria-label={t('nav.main')} className="flex-1 px-3 space-y-1">
+          {items.map(({ to, label, Icon }) => (
+            <NavLink
+              key={to}
+              to={to}
+              className={({ isActive }) =>
+                clsx(
+                  'flex items-center gap-3 h-12 px-3 rounded-xl text-[15px] transition-colors',
+                  isActive ? 'bg-basil-100 text-basil-600 font-semibold' : 'text-gray-600 font-medium hover:bg-gray-100 hover:text-ink'
+                )
+              }
             >
-              <LogOut size={16} />
-            </button>
-          </div>
-        </div>
+              <Icon size={22} />
+              {label}
+            </NavLink>
+          ))}
+        </nav>
+        <NavLink
+          to="/profile"
+          className={({ isActive }) =>
+            clsx('flex items-center gap-3 m-3 p-3 rounded-xl transition-colors', isActive ? 'bg-basil-100' : 'hover:bg-gray-100')
+          }
+        >
+          <Avatar name={user?.username} size={36} />
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold text-ink truncate">{user?.username}</span>
+            <span className="block text-xs text-gray-500">{t('nav.profile')}</span>
+          </span>
+        </NavLink>
       </aside>
 
-      {/* ── Mobile Top Bar ── */}
-      <header className="lg:hidden fixed top-0 inset-x-0 z-40 h-14 bg-white dark:bg-dark-900 border-b border-gray-100 dark:border-dark-800 flex items-center justify-between px-4">
-        <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-accent-600 flex items-center justify-center">
-            <ChefHat size={15} className="text-white" />
-          </div>
-          <span className="text-base font-bold text-gray-900 dark:text-white">MacroMate</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={toggleTheme}
-            className="p-2 rounded-lg text-gray-400 dark:text-dark-400 hover:text-gray-600 dark:hover:text-white transition-colors"
-          >
-            {resolved === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
-          </button>
-          <button
-            onClick={logout}
-            className="p-2 rounded-lg text-gray-400 dark:text-dark-400 hover:text-red-500 transition-colors"
-          >
-            <LogOut size={18} />
-          </button>
-        </div>
-      </header>
-
-      {/* ── Main Content ── */}
-      <main className="flex-1 lg:ml-[240px]">
-        <div className="pt-16 lg:pt-6 pb-24 lg:pb-8 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto">
+      {/* ── Inhalt ── */}
+      <main className="lg:pl-[232px]">
+        <div className="max-w-3xl mx-auto px-5 sm:px-8 pt-6 lg:pt-10 pb-32 lg:pb-12">
           <Outlet />
         </div>
       </main>
 
-      {/* ── Mobile Bottom Tab Bar ── */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white dark:bg-dark-900 border-t border-gray-100 dark:border-dark-800 safe-area-pb">
-        <div className="flex items-center justify-around h-16 max-w-lg mx-auto">
-          {MOBILE_NAV.map((item) => {
-            const isActive = location.pathname === item.path;
-            return (
-              <Link
-                key={item.path}
-                to={item.path}
-                className={clsx(
-                  'flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-w-[56px]',
-                  isActive
-                    ? 'text-accent-600 dark:text-accent-400'
-                    : 'text-gray-400 dark:text-dark-500'
-                )}
-              >
-                <item.icon size={20} strokeWidth={isActive ? 2.5 : 1.5} />
-                <span className="text-[10px] font-medium">{item.label}</span>
-              </Link>
-            );
-          })}
+      {/* ── Handy: Tabs unten ── */}
+      <nav
+        aria-label={t('nav.main')}
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-gray-200 safe-area-pb"
+      >
+        <div className="grid grid-cols-4 max-w-lg mx-auto pt-2 pb-2">
+          {items.map(({ to, label, Icon }) => (
+            <NavLink
+              key={to}
+              to={to}
+              className={({ isActive }) =>
+                clsx(
+                  'flex flex-col items-center gap-1 text-xs min-h-[56px]',
+                  isActive ? 'text-basil-600 font-semibold' : 'text-gray-500 font-medium'
+                )
+              }
+            >
+              {({ isActive }) => (
+                <>
+                  <span
+                    className={clsx(
+                      'flex items-center justify-center w-[60px] h-8 rounded-full transition-colors',
+                      isActive && 'bg-basil-100'
+                    )}
+                  >
+                    <Icon size={22} strokeWidth={isActive ? 2 : 1.7} />
+                  </span>
+                  {label}
+                </>
+              )}
+            </NavLink>
+          ))}
         </div>
       </nav>
     </div>

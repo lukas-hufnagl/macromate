@@ -6,6 +6,7 @@
 import { create } from 'zustand';
 import type { User, LoginRequest, RegisterRequest } from '../types';
 import { authAPI } from '../services/api';
+import { errorMessage } from '../lib/format';
 
 interface AuthState {
   user: User | null;
@@ -50,8 +51,8 @@ export const useAuthStore = create<AuthState>((set) => ({
         isAuthenticated: true,
         isLoading: false,
       });
-    } catch (err: any) {
-      const message = err.response?.data?.detail || 'Login fehlgeschlagen';
+    } catch (err) {
+      const message = errorMessage(err, 'Login fehlgeschlagen');
       set({ error: message, isLoading: false });
       throw new Error(message);
     }
@@ -70,8 +71,8 @@ export const useAuthStore = create<AuthState>((set) => ({
         isAuthenticated: true,
         isLoading: false,
       });
-    } catch (err: any) {
-      const message = err.response?.data?.detail || 'Registrierung fehlgeschlagen';
+    } catch (err) {
+      const message = errorMessage(err, 'Registrierung fehlgeschlagen');
       set({ error: message, isLoading: false });
       throw new Error(message);
     }

@@ -1,505 +1,249 @@
 /**
- * MacroMate – Recipes Page
- * Vollständige Rezeptverwaltung mit Filter, Suche, CRUD, Import & Upload.
+ * Rezepte – eigene Sammlung, Favoriten und Vorlagen zum Entdecken.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import toast from 'react-hot-toast';
+import { ChevronRight, Heart, Loader2, Search } from 'lucide-react';
+import clsx from 'clsx';
+import type { Recipe, RecipeCreate, RecipeUpdate } from '../types';
+import { recipesAPI } from '../services/api';
 import { useRecipeStore } from '../stores/recipeStore';
+import { useSubscriptionStore } from '../stores/subscriptionStore';
 import { useI18nStore } from '../stores/i18nStore';
 import { useConfirm } from '../components/ConfirmDialog';
-import RecipeCard from '../components/RecipeCard';
+import PageHeader from '../components/PageHeader';
+import RecipeSheet from '../components/RecipeSheet';
 import RecipeForm from '../components/RecipeForm';
-import type { Recipe, RecipeCreate, RecipeUpdate } from '../types';
-import { CATEGORY_OPTIONS, MEAL_TYPE_OPTIONS } from '../types';
-import { recipesAPI } from '../services/api';
-import CustomSelect from '../components/CustomSelect';
-import { Plus, Search, Filter, BookOpen, Loader2, SlidersHorizontal, X as XIcon, Sparkles, Download, ChefHat } from 'lucide-react';
-import toast from 'react-hot-toast';
-import clsx from 'clsx';
+import { kcal, recipeInitial, tileFor } from '../lib/recipes';
+import { errorMessage, fmt } from '../lib/format';
+
+type Tab = 'mine' | 'favorites' | 'discover';
+const CATEGORIES = ['vegan', 'vegetarisch', 'fleisch', 'fisch'];
+
+/** Vorlage aus der Bibliothek (noch ohne id) */
+type Template = Omit<Recipe, 'id' | 'user_id'> & { id?: number; user_id?: number };
 
 export default function RecipesPage() {
-  const { recipes, isLoading, fetchRecipes, createRecipe, updateRecipe, deleteRecipe } =
-    useRecipeStore();
   const t = useI18nStore((s) => s.t);
+  const { recipes, isLoading, fetchRecipes, createRecipe, updateRecipe, deleteRecipe } = useRecipeStore();
+  const { favorites, fetchFavorites, toggleFavorite } = useSubscriptionStore();
   const { confirm } = useConfirm();
 
-  const [showForm, setShowForm] = useState(false);
-  const [editingRecipe, setEditingRecipe] = useState<Recipe | null>(null);
-  const [search, setSearch] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('');
-  const [mealTypeFilter, setMealTypeFilter] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [showMacroFilter, setShowMacroFilter] = useState(false);
-  const [macroFilters, setMacroFilters] = useState({
-    minProtein: '',
-    maxCalories: '',
-    minCalories: '',
-    maxProtein: '',
-  });
-  const [activeTab, setActiveTab] = useState<'mine' | 'discover'>('mine');
-  const [discoverRecipes, setDiscoverRecipes] = useState<any[]>([]);
-  const [discoverLoading, setDiscoverLoading] = useState(false);
-  const [addingRecipe, setAddingRecipe] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>('mine');
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState('');
+  const [discover, setDiscover] = useState<Template[] | null>(null);
+  const [open, setOpen] = useState<Template | null>(null);
+  const [formFor, setFormFor] = useState<Recipe | 'new' | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [adding, setAdding] = useState<string | null>(null);
 
   useEffect(() => {
     fetchRecipes();
-  }, []);
+    fetchFavorites();
+  }, [fetchRecipes, fetchFavorites]);
 
-  // Discover-Rezepte laden
   useEffect(() => {
-    if (activeTab === 'discover') {
-      setDiscoverLoading(true);
-      recipesAPI.discover()
-        .then(setDiscoverRecipes)
-        .catch(() => toast.error('Entdecker-Rezepte konnten nicht geladen werden'))
-        .finally(() => setDiscoverLoading(false));
-    }
-  }, [activeTab]);
+    if (tab !== 'discover' || discover) return;
+    recipesAPI
+      .discover()
+      .then((list) => setDiscover(list as Template[]))
+      .catch(() => toast.error(t('general.error')));
+  }, [tab, discover, t]);
 
-  const handleAddDiscover = async (recipe: any) => {
-    setAddingRecipe(recipe.name);
+  const source: Template[] = tab === 'discover' ? discover ?? [] : tab === 'favorites' ? recipes.filter((r) => favorites.has(r.id)) : recipes;
+
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return source.filter((r) => (!q || r.name.toLowerCase().includes(q)) && (!category || r.category === category));
+  }, [source, query, category]);
+
+  const save = async (data: RecipeCreate | RecipeUpdate) => {
+    setSaving(true);
     try {
-      await createRecipe({
-        name: recipe.name,
-        description: recipe.description || '',
-        instructions: recipe.instructions || '',
-        category: recipe.category || 'sonstiges',
-        meal_type: recipe.meal_type || 'snack',
-        calories: recipe.calories,
-        protein: recipe.protein,
-        fat: recipe.fat,
-        carbs: recipe.carbs,
-        servings: recipe.servings || 1,
-        ingredients: recipe.ingredients || [],
-      });
-      toast.success(`"${recipe.name}" zu deinem Kochbuch hinzugefügt! 📖`);
-    } catch {
-      toast.error('Rezept konnte nicht hinzugefügt werden');
-    } finally {
-      setAddingRecipe(null);
-    }
-  };
-
-  // Gefilterte Rezepte (Client-Side für sofortiges Feedback)
-  const filtered = recipes.filter((r) => {
-    const matchSearch =
-      !search || r.name.toLowerCase().includes(search.toLowerCase());
-    const matchCategory =
-      !categoryFilter || r.category === categoryFilter;
-    const matchMealType =
-      !mealTypeFilter || r.meal_type === mealTypeFilter;
-    const matchMinProtein =
-      !macroFilters.minProtein || r.protein >= Number(macroFilters.minProtein);
-    const matchMaxCalories =
-      !macroFilters.maxCalories || r.calories <= Number(macroFilters.maxCalories);
-    const matchMinCalories =
-      !macroFilters.minCalories || r.calories >= Number(macroFilters.minCalories);
-    const matchMaxProtein =
-      !macroFilters.maxProtein || r.protein <= Number(macroFilters.maxProtein);
-    return matchSearch && matchCategory && matchMealType && matchMinProtein && matchMaxCalories && matchMinCalories && matchMaxProtein;
-  });
-
-  const handleSubmit = async (data: RecipeCreate | RecipeUpdate) => {
-    setIsSubmitting(true);
-    try {
-      if (editingRecipe) {
-        await updateRecipe(editingRecipe.id, data);
-        toast.success('Rezept aktualisiert! ✏️');
+      if (formFor && formFor !== 'new') {
+        await updateRecipe(formFor.id, data);
+        toast.success(t('recipes.saved'));
       } else {
         await createRecipe(data as RecipeCreate);
-        toast.success('Rezept erstellt! 🎉');
+        toast.success(t('recipes.created'));
       }
-      setShowForm(false);
-      setEditingRecipe(null);
-    } catch {
-      toast.error('Fehler beim Speichern');
+      setFormFor(null);
+      setOpen(null);
+    } catch (err) {
+      toast.error(errorMessage(err, t('general.error')));
     } finally {
-      setIsSubmitting(false);
+      setSaving(false);
     }
   };
 
-  const handleEdit = (recipe: Recipe) => {
-    setEditingRecipe(recipe);
-    setShowForm(true);
-  };
-
-  const handleDelete = async (recipe: Recipe) => {
-    const ok = await confirm({
-      title: t('confirm.delete'),
-      message: `"${recipe.name}" ${t('confirm.deleteMessage')}`,
-      variant: 'danger',
-    });
-    if (ok) {
-      await deleteRecipe(recipe.id);
-      toast.success(t('recipes.delete') + ' ✓');
+  const remove = async (r: Recipe) => {
+    const ok = await confirm({ title: t('recipes.deleteTitle'), message: fmt(t('recipes.deleteText'), { name: r.name }), confirmText: t('week.delete') });
+    if (!ok) return;
+    try {
+      await deleteRecipe(r.id);
+      setOpen(null);
+      toast.success(t('recipes.deleted'));
+    } catch (err) {
+      toast.error(errorMessage(err, t('general.error')));
     }
   };
 
-  const handleClose = () => {
-    setShowForm(false);
-    setEditingRecipe(null);
+  const addTemplate = async (r: Template) => {
+    setAdding(r.name);
+    try {
+      await createRecipe({
+        name: r.name,
+        description: r.description || '',
+        instructions: r.instructions || '',
+        category: r.category,
+        meal_type: r.meal_type,
+        calories: r.calories,
+        protein: r.protein,
+        fat: r.fat,
+        carbs: r.carbs,
+        servings: r.servings || 1,
+        ingredients: (r.ingredients || []).map(({ name, quantity, unit }) => ({ name, quantity, unit })),
+      });
+      toast.success(fmt(t('recipes.added'), { name: r.name }));
+      setOpen(null);
+    } catch (err) {
+      toast.error(errorMessage(err, t('general.error')));
+    } finally {
+      setAdding(null);
+    }
   };
 
-  const activeMacroFilters = Object.values(macroFilters).filter(Boolean).length;
-  const activeFilters = [categoryFilter, mealTypeFilter].filter(Boolean).length + activeMacroFilters;
+  const mineNames = useMemo(() => new Set(recipes.map((r) => r.name)), [recipes]);
+  const eyebrow =
+    tab === 'discover' ? fmt(t('recipes.countDiscover'), { n: discover?.length ?? 0 }) : fmt(t('recipes.countMine'), { n: recipes.length });
+
+  const openIsMine = open && open.id !== undefined && tab !== 'discover';
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      {/* Header */}
-      <div className="flex flex-col gap-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white flex items-center gap-3">
-              <BookOpen size={24} className="text-accent-400 sm:w-7 sm:h-7" />
-              {t('recipes.title')}
-            </h1>
-            <p className="text-gray-500 dark:text-dark-400 mt-1 text-sm">
-              {recipes.length} {recipes.length === 1 ? 'Rezept' : t('nav.recipes')}
-            </p>
-          </div>
-          {activeTab === 'mine' && (
-            <button
-              onClick={() => {
-                setEditingRecipe(null);
-                setShowForm(true);
-              }}
-              className="btn-primary text-sm sm:text-base"
-              id="tour-add-recipe"
-            >
-              <Plus size={18} />
-              <span className="hidden sm:inline">{t('recipes.addRecipe')}</span>
-            </button>
-          )}
-        </div>
+    <div className="animate-fade-in">
+      <PageHeader
+        eyebrow={eyebrow}
+        title={t('recipes.title')}
+        actions={
+          <button className="btn-primary min-h-[44px] rounded-full px-4 text-sm" onClick={() => setFormFor('new')}>
+            {t('recipes.new')}
+          </button>
+        }
+      />
 
-        {/* Tab Toggle */}
-        <div className="flex gap-1 p-1 rounded-xl bg-gray-100 dark:bg-dark-800/50 w-fit">
-          <button
-            onClick={() => setActiveTab('mine')}
-            className={clsx(
-              'flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200',
-              activeTab === 'mine'
-                ? 'bg-white dark:bg-dark-700 text-accent-600 dark:text-accent-400 shadow-sm'
-                : 'text-gray-500 dark:text-dark-400 hover:text-gray-700 dark:hover:text-dark-200'
-            )}
-          >
-            <BookOpen size={16} />
-            Meine Rezepte
-          </button>
-          <button
-            onClick={() => setActiveTab('discover')}
-            className={clsx(
-              'flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200',
-              activeTab === 'discover'
-                ? 'bg-white dark:bg-dark-700 text-accent-600 dark:text-accent-400 shadow-sm'
-                : 'text-gray-500 dark:text-dark-400 hover:text-gray-700 dark:hover:text-dark-200'
-            )}
-          >
-            <Sparkles size={16} />
-            Entdecken
-          </button>
-        </div>
+      <div className="relative mb-3">
+        <label htmlFor="recipe-search" className="sr-only">
+          {t('recipes.search')}
+        </label>
+        <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden="true" />
+        <input id="recipe-search" className="input pl-11" placeholder={t('recipes.searchPlaceholder')} value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
 
-      {activeTab === 'mine' ? (
-        <>
-      {/* Search & Filter Bar */}
-      <div className="glass-card p-4">
-        <div className="flex flex-col sm:flex-row gap-3">
-          {/* Search */}
-          <div className="relative flex-1">
-            <Search
-              size={18}
-              className="absolute left-4 top-1/2 -translate-y-1/2 text-dark-500"
-            />
-            <input
-              type="text"
-              className="input pl-11"
-              placeholder="Rezept suchen..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-
-          {/* Category Filter */}
-          <CustomSelect
-            className="w-full sm:w-44"
-            value={categoryFilter}
-            onChange={setCategoryFilter}
-            placeholder="Alle Kategorien"
-            options={[{ value: '', label: 'Alle Kategorien' }, ...CATEGORY_OPTIONS]}
-          />
-
-          {/* Meal Type Filter */}
-          <CustomSelect
-            className="w-full sm:w-44"
-            value={mealTypeFilter}
-            onChange={setMealTypeFilter}
-            placeholder="Alle Typen"
-            options={[{ value: '', label: 'Alle Typen' }, ...MEAL_TYPE_OPTIONS]}
-          />
-
-          {/* Active Filter Count */}
-          {activeFilters > 0 && (
-            <button
-              onClick={() => {
-                setCategoryFilter('');
-                setMealTypeFilter('');
-                setSearch('');
-                setMacroFilters({ minProtein: '', maxCalories: '', minCalories: '', maxProtein: '' });
-                setShowMacroFilter(false);
-              }}
-              className="btn-ghost text-sm text-accent-400 whitespace-nowrap"
-            >
-              <Filter size={14} />
-              Filter löschen ({activeFilters})
-            </button>
-          )}
-
-          {/* Macro Filter Toggle */}
-          <button
-            onClick={() => setShowMacroFilter(!showMacroFilter)}
-            className={clsx(
-              'btn-secondary text-sm whitespace-nowrap',
-              showMacroFilter && 'ring-2 ring-accent-500/30'
-            )}
-          >
-            <SlidersHorizontal size={14} />
-            Makros
-            {activeMacroFilters > 0 && (
-              <span className="ml-1 w-5 h-5 rounded-full bg-accent-500 text-white text-xs flex items-center justify-center">{activeMacroFilters}</span>
-            )}
+      <div className="segmented grid-cols-3 mb-3" role="tablist" aria-label={t('recipes.source')}>
+        {(['mine', 'favorites', 'discover'] as Tab[]).map((id) => (
+          <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'segment-active' : 'segment'} onClick={() => setTab(id)}>
+            {t(`recipes.tab.${id}`)}
           </button>
-        </div>
-
-        {/* Macro Filter Panel */}
-        {showMacroFilter && (
-          <div className="mt-4 pt-4 border-t border-gray-100 dark:border-dark-800/30 animate-fade-in">
-            <div className="flex items-center justify-between mb-3">
-              <h4 className="text-sm font-semibold text-gray-600 dark:text-dark-300 flex items-center gap-1.5">
-                <SlidersHorizontal size={14} className="text-accent-400" />
-                Makronährstoff-Filter
-              </h4>
-              {activeMacroFilters > 0 && (
-                <button
-                  onClick={() => setMacroFilters({ minProtein: '', maxCalories: '', minCalories: '', maxProtein: '' })}
-                  className="text-xs text-gray-400 hover:text-accent-400 transition-colors"
-                >
-                  Zurücksetzen
-                </button>
-              )}
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div>
-                <label className="text-xs text-gray-500 dark:text-dark-400 mb-1 block">Min. Protein (g)</label>
-                <input
-                  type="number"
-                  className="input text-center text-sm"
-                  placeholder="z.B. 30"
-                  min={0}
-                  value={macroFilters.minProtein}
-                  onChange={(e) => setMacroFilters(prev => ({ ...prev, minProtein: e.target.value }))}
-                />
-              </div>
-              <div>
-                <label className="text-xs text-gray-500 dark:text-dark-400 mb-1 block">Max. Protein (g)</label>
-                <input
-                  type="number"
-                  className="input text-center text-sm"
-                  placeholder="z.B. 50"
-                  min={0}
-                  value={macroFilters.maxProtein}
-                  onChange={(e) => setMacroFilters(prev => ({ ...prev, maxProtein: e.target.value }))}
-                />
-              </div>
-              <div>
-                <label className="text-xs text-gray-500 dark:text-dark-400 mb-1 block">Min. Kalorien</label>
-                <input
-                  type="number"
-                  className="input text-center text-sm"
-                  placeholder="z.B. 200"
-                  min={0}
-                  value={macroFilters.minCalories}
-                  onChange={(e) => setMacroFilters(prev => ({ ...prev, minCalories: e.target.value }))}
-                />
-              </div>
-              <div>
-                <label className="text-xs text-gray-500 dark:text-dark-400 mb-1 block">Max. Kalorien</label>
-                <input
-                  type="number"
-                  className="input text-center text-sm"
-                  placeholder="z.B. 500"
-                  min={0}
-                  value={macroFilters.maxCalories}
-                  onChange={(e) => setMacroFilters(prev => ({ ...prev, maxCalories: e.target.value }))}
-                />
-              </div>
-            </div>
-          </div>
-        )}
+        ))}
       </div>
 
-      {/* Recipes Grid */}
-      {isLoading && recipes.length === 0 ? (
-        <div className="flex items-center justify-center py-20">
-          <Loader2 size={32} className="animate-spin text-accent-400" />
-        </div>
-      ) : filtered.length > 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch">
-          {filtered.map((recipe, index) => (
-            <div
-              key={recipe.id}
-              className="animate-slide-up h-full"
-              style={{ animationDelay: `${index * 50}ms` }}
-            >
-              <RecipeCard
-                recipe={recipe}
-                onEdit={handleEdit}
-                onDelete={handleDelete}
-              />
-            </div>
+      <div className="flex gap-2 overflow-x-auto pb-1 mb-4 -mx-5 px-5 sm:mx-0 sm:px-0" role="group" aria-label={t('recipes.filter')}>
+        <button className={category === '' ? 'chip-active' : 'chip'} onClick={() => setCategory('')} aria-pressed={category === ''}>
+          {t('recipes.all')}
+        </button>
+        {CATEGORIES.map((c) => (
+          <button key={c} className={category === c ? 'chip-active' : 'chip'} onClick={() => setCategory(category === c ? '' : c)} aria-pressed={category === c}>
+            {t(`category.${c}`)}
+          </button>
+        ))}
+      </div>
+
+      {(tab === 'discover' ? !discover : isLoading && !recipes.length) ? (
+        <div className="space-y-2" aria-busy="true">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div key={i} className="skeleton h-[72px]" />
           ))}
         </div>
+      ) : shown.length === 0 ? (
+        <section className="card p-6 text-center">
+          <h2 className="font-display text-xl font-semibold">{t(`recipes.empty.${tab}`)}</h2>
+          {tab === 'mine' && !query && !category && (
+            <div className="flex flex-col sm:flex-row gap-3 justify-center mt-5">
+              <button className="btn-primary" onClick={() => setFormFor('new')}>
+                {t('recipes.new')}
+              </button>
+              <button className="btn-secondary" onClick={() => setTab('discover')}>
+                {t('recipes.toDiscover')}
+              </button>
+            </div>
+          )}
+        </section>
       ) : (
-        <div className="glass-card p-8 sm:p-16 text-center">
-          <div className="w-16 h-16 rounded-2xl bg-gray-100 dark:bg-dark-800/50 flex items-center justify-center mx-auto mb-4">
-            <BookOpen size={28} className="text-gray-400 dark:text-dark-500" />
-          </div>
-          <h3 className="text-lg font-semibold text-gray-600 dark:text-dark-300 mb-2">
-            {search || categoryFilter || mealTypeFilter
-              ? 'Keine Rezepte gefunden'
-              : t('recipes.noRecipes')}
-          </h3>
-          <p className="text-gray-400 dark:text-dark-500 mb-6">
-            {search || categoryFilter || mealTypeFilter
-              ? 'Passe deine Filter an oder erstelle ein neues Rezept.'
-              : 'Erstelle dein erstes Rezept, um mit dem Meal Prepping zu starten!'}
-          </p>
-          <button
-            onClick={() => setShowForm(true)}
-            className="btn-primary"
-          >
-            <Plus size={16} />
-            {t('recipes.addRecipe')}
-          </button>
-        </div>
+        <ul>
+          {shown.map((r) => {
+            const tile = tileFor(r.category);
+            const fav = r.id !== undefined && favorites.has(r.id);
+            return (
+              <li key={r.id ?? r.name}>
+                <button className="list-row min-h-[72px]" onClick={() => setOpen(r)}>
+                  <span aria-hidden="true" className={clsx('flex items-center justify-center w-[52px] h-[52px] rounded-[14px] font-display text-[22px] font-semibold shrink-0', tile.bg, tile.ink)}>
+                    {recipeInitial(r)}
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="flex items-center gap-1.5 text-[15px] font-medium">
+                      <span className="truncate">{r.name}</span>
+                      {fav && tab !== 'favorites' && <Heart size={14} className="text-tomato-600 fill-tomato-600 shrink-0" aria-label={t('recipes.favorite')} />}
+                    </span>
+                    <span className="block text-[13px] text-gray-500">
+                      {kcal(r.calories)} kcal · {t(`category.${r.category}`)}
+                      {tab === 'discover' && mineNames.has(r.name) ? ` · ${t('recipes.inMine')}` : ''}
+                    </span>
+                  </span>
+                  <ChevronRight size={18} className="text-gray-400 shrink-0" aria-hidden="true" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       )}
 
-      {/* Recipe Form Modal */}
-      {showForm && (
-        <RecipeForm
-          recipe={editingRecipe}
-          onSubmit={handleSubmit}
-          onClose={handleClose}
-          isLoading={isSubmitting}
+      {open && (
+        <RecipeSheet
+          recipe={open as Recipe}
+          onClose={() => setOpen(null)}
+          actions={
+            openIsMine ? (
+              <div className="grid grid-cols-[auto_1fr_1fr] gap-2">
+                <button
+                  className="icon-btn w-12 h-12 rounded-xl"
+                  onClick={() => toggleFavorite(open.id as number)}
+                  aria-pressed={favorites.has(open.id as number)}
+                  aria-label={t('recipes.favorite')}
+                >
+                  <Heart size={20} className={favorites.has(open.id as number) ? 'text-tomato-600 fill-tomato-600' : 'text-ink'} aria-hidden="true" />
+                </button>
+                <button className="btn-secondary" onClick={() => setFormFor(open as Recipe)}>
+                  {t('recipes.edit')}
+                </button>
+                <button className="btn-danger" onClick={() => remove(open as Recipe)}>
+                  {t('week.delete')}
+                </button>
+              </div>
+            ) : (
+              <button className="btn-primary w-full" onClick={() => addTemplate(open)} disabled={adding === open.name || mineNames.has(open.name)}>
+                {adding === open.name && <Loader2 size={18} className="animate-spin" aria-hidden="true" />}
+                {mineNames.has(open.name) ? t('recipes.inMine') : t('recipes.addToMine')}
+              </button>
+            )
+          }
         />
       )}
-        </>
-      ) : (
-        /* ── Discover Tab ── */
-        discoverLoading ? (
-          <div className="flex items-center justify-center py-20">
-            <Loader2 size={32} className="animate-spin text-accent-400" />
-          </div>
-        ) : discoverRecipes.length > 0 ? (
-          <div className="space-y-4">
-            <p className="text-sm text-gray-500 dark:text-dark-400">
-              {discoverRecipes.length} vordefinierte Rezepte – passend zu deinen Vorlieben
-            </p>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {discoverRecipes.map((recipe, index) => {
-                const alreadyAdded = recipes.some(r => r.name === recipe.name);
-                return (
-                  <div
-                    key={recipe.name + index}
-                    className="glass-card p-5 animate-slide-up group hover:shadow-lg hover:shadow-accent-500/5 transition-all duration-300"
-                    style={{ animationDelay: `${index * 40}ms` }}
-                  >
-                    <div className="flex items-start justify-between gap-3 mb-3">
-                      <div className="flex-1 min-w-0">
-                        <h3 className="font-semibold text-gray-900 dark:text-white truncate group-hover:text-accent-500 transition-colors">
-                          {recipe.name}
-                        </h3>
-                        <div className="flex items-center gap-2 mt-1">
-                          <span className="text-xs px-2 py-0.5 rounded-full bg-accent-50 dark:bg-accent-500/10 text-accent-600 dark:text-accent-400 font-medium">
-                            {recipe.meal_type}
-                          </span>
-                          <span className="text-xs text-gray-400 dark:text-dark-500">
-                            {recipe.category}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-accent-400 to-accent-600 flex items-center justify-center flex-shrink-0">
-                        <ChefHat size={18} className="text-white" />
-                      </div>
-                    </div>
 
-                    {recipe.description && (
-                      <p className="text-sm text-gray-500 dark:text-dark-400 line-clamp-2 mb-3">
-                        {recipe.description}
-                      </p>
-                    )}
-
-                    {/* Macro Bar */}
-                    <div className="grid grid-cols-4 gap-2 mb-4">
-                      <div className="text-center p-2 rounded-lg bg-orange-50 dark:bg-orange-500/10">
-                        <p className="text-xs text-gray-500 dark:text-dark-500">kcal</p>
-                        <p className="text-sm font-bold text-orange-600 dark:text-orange-400">{recipe.calories}</p>
-                      </div>
-                      <div className="text-center p-2 rounded-lg bg-blue-50 dark:bg-blue-500/10">
-                        <p className="text-xs text-gray-500 dark:text-dark-500">Protein</p>
-                        <p className="text-sm font-bold text-blue-600 dark:text-blue-400">{recipe.protein}g</p>
-                      </div>
-                      <div className="text-center p-2 rounded-lg bg-amber-50 dark:bg-amber-500/10">
-                        <p className="text-xs text-gray-500 dark:text-dark-500">Carbs</p>
-                        <p className="text-sm font-bold text-amber-600 dark:text-amber-400">{recipe.carbs}g</p>
-                      </div>
-                      <div className="text-center p-2 rounded-lg bg-rose-50 dark:bg-rose-500/10">
-                        <p className="text-xs text-gray-500 dark:text-dark-500">Fett</p>
-                        <p className="text-sm font-bold text-rose-600 dark:text-rose-400">{recipe.fat}g</p>
-                      </div>
-                    </div>
-
-                    <button
-                      onClick={() => handleAddDiscover(recipe)}
-                      disabled={addingRecipe === recipe.name || alreadyAdded}
-                      className={clsx(
-                        'w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium transition-all duration-200',
-                        alreadyAdded
-                          ? 'bg-green-50 dark:bg-green-500/10 text-green-600 dark:text-green-400 cursor-default'
-                          : addingRecipe === recipe.name
-                          ? 'bg-accent-50 dark:bg-accent-500/10 text-accent-400 cursor-wait'
-                          : 'bg-accent-50 dark:bg-accent-500/10 text-accent-600 dark:text-accent-400 hover:bg-accent-100 dark:hover:bg-accent-500/20 hover:shadow-md active:scale-[0.98]'
-                      )}
-                    >
-                      {alreadyAdded ? (
-                        <>✓ Bereits im Kochbuch</>
-                      ) : addingRecipe === recipe.name ? (
-                        <><Loader2 size={14} className="animate-spin" /> Wird hinzugefügt...</>
-                      ) : (
-                        <><Download size={14} /> Zum Kochbuch hinzufügen</>
-                      )}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        ) : (
-          <div className="glass-card p-8 sm:p-16 text-center">
-            <div className="w-16 h-16 rounded-2xl bg-gray-100 dark:bg-dark-800/50 flex items-center justify-center mx-auto mb-4">
-              <Sparkles size={28} className="text-gray-400 dark:text-dark-500" />
-            </div>
-            <h3 className="text-lg font-semibold text-gray-600 dark:text-dark-300 mb-2">
-              Keine passenden Rezepte
-            </h3>
-            <p className="text-gray-400 dark:text-dark-500">
-              Passe deine Allergien und Ernährungsweise im Profil an, um passende Rezepte zu entdecken.
-            </p>
-          </div>
-        )
+      {formFor && (
+        <RecipeForm recipe={formFor === 'new' ? null : formFor} onSubmit={save} onClose={() => setFormFor(null)} isLoading={saving} />
       )}
-
     </div>
   );
 }
