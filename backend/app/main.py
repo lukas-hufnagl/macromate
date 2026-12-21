@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from slowapi import _rate_limit_exceeded_handler
+from sqlalchemy import text
 from slowapi.errors import RateLimitExceeded
 from starlette.middleware.base import BaseHTTPMiddleware
 
@@ -45,7 +46,12 @@ async def lifespan(app: FastAPI):
     """Startup & Shutdown Logik."""
     # ── Startup ──
     logger.info("🚀 MacroMate startet (APP_ENV=%s)", settings.APP_ENV)
-    Base.metadata.create_all(bind=engine)
+    # Gunicorn startet mehrere Worker gleichzeitig. Ohne Lock legen sie die
+    # Tabellen parallel an und Postgres wirft UniqueViolation (pg_type).
+    # Der Advisory-Lock serialisiert create_all; er endet mit der Transaktion.
+    with engine.begin() as conn:
+        conn.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": 815_204_001})
+        Base.metadata.create_all(bind=conn)
     logger.info("✅ Datenbank-Tabellen erstellt / verifiziert")
 
     # Premium-User Setup

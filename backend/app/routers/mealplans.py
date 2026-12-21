@@ -13,6 +13,7 @@ from app.auth import get_current_user
 from app.models.user import User
 from app.models.mealplan import MealPlan, MealPlanEntry
 from app.models.recipe import Recipe
+from app.models.ingredient import Ingredient
 from app.schemas.mealplan import (
     MealPlanGenerate,
     MealPlanResponse,
@@ -122,6 +123,11 @@ def generate_plan(
                 fat=br["fat"],
                 carbs=br["carbs"],
                 servings=br["servings"],
+                # Zutaten mitkopieren, sonst bleibt die Einkaufsliste leer
+                ingredients=[
+                    Ingredient(name=i["name"], quantity=i["quantity"], unit=i["unit"])
+                    for i in br.get("ingredients", [])
+                ],
             )
             db.add(recipe)
             recipes.append(recipe)

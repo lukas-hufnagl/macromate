@@ -3,11 +3,11 @@ Migration: Add share_token column to meal_plans table.
 Run once: python migrate_share_token.py
 """
 
-import psycopg2
+import psycopg
 
 DB_URL = "postgresql://macromate:macromate@localhost:5432/macromate_dev"
 
-conn = psycopg2.connect(DB_URL)
+conn = psycopg.connect(DB_URL)
 conn.autocommit = True
 cur = conn.cursor()
 

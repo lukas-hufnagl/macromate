@@ -3,11 +3,7 @@ FROM python:3.14-slim AS backend
 
 WORKDIR /app
 
-# System-Dependencies für psycopg2
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    libpq-dev gcc && \
-    rm -rf /var/lib/apt/lists/*
-
+# psycopg[binary] bringt libpq als Wheel mit – keine apt-Pakete nötig.
 COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
@@ -24,7 +20,7 @@ CMD ["gunicorn", "app.main:app", \
      "--error-logfile", "-"]
 
 # ── MacroMate Frontend (Build → Nginx) ──
-FROM node:20-alpine AS frontend-build
+FROM node:22-alpine AS frontend-build
 
 WORKDIR /app
 COPY frontend/package.json frontend/package-lock.json ./

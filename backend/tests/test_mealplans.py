@@ -218,6 +218,21 @@ class TestShoppingList:
         assert data["start_date"] == _D1
         assert data["end_date"] == _D1
 
+    def test_shopping_list_from_builtin_recipes(self, client, auth_headers):
+        """Plan aus builtin-Rezepten (User ohne eigene Rezepte) → Einkaufsliste nicht leer."""
+        res = client.post("/api/mealplans/generate", json={
+            "date": _D1,
+            "goals": {"calories": 2000, "protein": 150, "fat": 65, "carbs": 250},
+        }, headers=auth_headers)
+        assert res.status_code == 200
+
+        res = client.get(
+            f"/api/mealplans/shopping-list/?start_date={_D1}&end_date={_D1}",
+            headers=auth_headers,
+        )
+        assert res.status_code == 200
+        assert len(res.json()["items"]) > 0
+
     def test_shopping_list_empty(self, client, auth_headers):
         """Einkaufsliste ohne Pläne ist leer."""
         res = client.get(

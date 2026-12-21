@@ -18,6 +18,9 @@ from app.models.user import User  # noqa: F401, E402
 from app.models.recipe import Recipe  # noqa: F401, E402
 from app.models.ingredient import Ingredient  # noqa: F401, E402
 from app.models.mealplan import MealPlan, MealPlanEntry  # noqa: F401, E402
+from app.models.subscription import Subscription  # noqa: F401, E402
+from app.models.favorite import Favorite  # noqa: F401, E402
+from app.models.household import Household  # noqa: F401, E402
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

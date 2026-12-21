@@ -16,6 +16,7 @@ backend/*.db
 node_modules/
 frontend/dist/
 frontend/.env
+*.tsbuildinfo
 *.local
 
 # IDE
